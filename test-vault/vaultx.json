@@ -1,0 +1,670 @@
+{
+  "format": "vaultx",
+  "version": 1,
+  "vaultId": "00000000-0000-0000-0000-000000000001",
+  "keywords": [
+    "3d",
+    "8bit",
+    "abstract",
+    "alpine",
+    "animation",
+    "architecture",
+    "arctic",
+    "astronomy",
+    "audio",
+    "aurora",
+    "autumn",
+    "badge",
+    "bauhaus",
+    "beach",
+    "blossom",
+    "bold",
+    "borealis",
+    "bounce",
+    "brand",
+    "brutalist",
+    "burst",
+    "calm",
+    "castle",
+    "city",
+    "classic",
+    "clean",
+    "clockwork",
+    "code",
+    "cold",
+    "color",
+    "contrast",
+    "coral",
+    "cosmic",
+    "cozy",
+    "crystal",
+    "cube",
+    "cyberpunk",
+    "cyberspace",
+    "darkmode",
+    "dashboard",
+    "desert",
+    "detail",
+    "digital",
+    "dunes",
+    "duotone",
+    "dusk",
+    "ekg",
+    "emblem",
+    "energy",
+    "fall",
+    "flare",
+    "flow",
+    "fluid",
+    "forest",
+    "fractal",
+    "futuristic",
+    "galaxy",
+    "gears",
+    "gem",
+    "geometric",
+    "geometry",
+    "glacier",
+    "glow",
+    "gold",
+    "gradient",
+    "green",
+    "grid",
+    "heartbeat",
+    "hologram",
+    "hypnotic",
+    "ice",
+    "illustration",
+    "interface",
+    "isometric",
+    "kinetic",
+    "lagoon",
+    "lake",
+    "landscape",
+    "leaf",
+    "leaves",
+    "liquid",
+    "loading",
+    "logo",
+    "lowpoly",
+    "macro",
+    "mandala",
+    "matrix",
+    "mechanical",
+    "mesh",
+    "minimal",
+    "minimalist",
+    "mist",
+    "monochrome",
+    "monogram",
+    "motion",
+    "mountain",
+    "mountains",
+    "music",
+    "nature",
+    "neon",
+    "night",
+    "northern-lights",
+    "ocean",
+    "orbit",
+    "particles",
+    "pastel",
+    "pixel",
+    "pixelart",
+    "polygon",
+    "portal",
+    "poster",
+    "primary",
+    "prism",
+    "pulse",
+    "radar",
+    "reflection",
+    "retro",
+    "ring",
+    "ripple",
+    "room",
+    "sacred",
+    "sand",
+    "satellite",
+    "scifi",
+    "shapes",
+    "skyline",
+    "soft",
+    "solar",
+    "space",
+    "speed",
+    "sphere",
+    "spin",
+    "spiral",
+    "splash",
+    "starburst",
+    "stars",
+    "street",
+    "sunrise",
+    "sunset",
+    "sweep",
+    "swirl",
+    "swiss",
+    "symbol",
+    "synthwave",
+    "tokyo",
+    "trees",
+    "tropical",
+    "tunnel",
+    "typography",
+    "ui",
+    "vaporwave",
+    "vector",
+    "video",
+    "visualizer",
+    "vital",
+    "vortex",
+    "warm",
+    "water",
+    "wave",
+    "waves",
+    "wireframe"
+  ],
+  "items": [
+    {
+      "parent": "Photography",
+      "file": "mountain-sunrise.png",
+      "keywords": [
+        "landscape",
+        "mountain",
+        "sunrise",
+        "nature"
+      ]
+    },
+    {
+      "parent": "Photography",
+      "file": "ocean-waves-sunset.png",
+      "keywords": [
+        "ocean",
+        "waves",
+        "sunset",
+        "water"
+      ]
+    },
+    {
+      "parent": "Photography",
+      "file": "desert-sand-dunes.png",
+      "keywords": [
+        "desert",
+        "sand",
+        "dunes",
+        "warm"
+      ]
+    },
+    {
+      "parent": "Photography",
+      "file": "pine-forest-mist.png",
+      "keywords": [
+        "forest",
+        "mist",
+        "trees",
+        "green"
+      ]
+    },
+    {
+      "parent": "Photography",
+      "file": "starry-milky-way.png",
+      "keywords": [
+        "space",
+        "stars",
+        "night",
+        "astronomy"
+      ]
+    },
+    {
+      "parent": "Photography",
+      "file": "macro-dew-drop.png",
+      "keywords": [
+        "macro",
+        "water",
+        "leaf",
+        "detail"
+      ]
+    },
+    {
+      "parent": "Photography",
+      "file": "city-skyline-dusk.png",
+      "keywords": [
+        "city",
+        "skyline",
+        "architecture",
+        "dusk"
+      ]
+    },
+    {
+      "parent": "Photography",
+      "file": "autumn-golden-leaves.png",
+      "keywords": [
+        "autumn",
+        "leaves",
+        "gold",
+        "fall"
+      ]
+    },
+    {
+      "parent": "Photography",
+      "file": "arctic-ice-glacier.png",
+      "keywords": [
+        "arctic",
+        "glacier",
+        "ice",
+        "cold"
+      ]
+    },
+    {
+      "parent": "Photography",
+      "file": "tropical-coral-lagoon.png",
+      "keywords": [
+        "tropical",
+        "coral",
+        "lagoon",
+        "beach"
+      ]
+    },
+    {
+      "parent": "Photography",
+      "file": "alpine-lake-reflection.png",
+      "keywords": [
+        "lake",
+        "reflection",
+        "alpine",
+        "calm"
+      ]
+    },
+    {
+      "parent": "Photography",
+      "file": "neon-tokyo-street.png",
+      "keywords": [
+        "street",
+        "tokyo",
+        "night",
+        "neon"
+      ]
+    },
+    {
+      "parent": "Digital Art",
+      "file": "cyberpunk-grid-matrix.png",
+      "keywords": [
+        "cyberpunk",
+        "grid",
+        "retro",
+        "glow"
+      ]
+    },
+    {
+      "parent": "Digital Art",
+      "file": "holographic-sphere.png",
+      "keywords": [
+        "hologram",
+        "sphere",
+        "3d",
+        "futuristic"
+      ]
+    },
+    {
+      "parent": "Digital Art",
+      "file": "isometric-cozy-room.png",
+      "keywords": [
+        "isometric",
+        "cozy",
+        "room",
+        "illustration"
+      ]
+    },
+    {
+      "parent": "Digital Art",
+      "file": "vaporwave-sunset-horizon.png",
+      "keywords": [
+        "vaporwave",
+        "synthwave",
+        "sunset",
+        "retro"
+      ]
+    },
+    {
+      "parent": "Digital Art",
+      "file": "geometric-crystal-prism.png",
+      "keywords": [
+        "geometric",
+        "crystal",
+        "prism",
+        "gem"
+      ]
+    },
+    {
+      "parent": "Digital Art",
+      "file": "low-poly-mountain-range.png",
+      "keywords": [
+        "lowpoly",
+        "mountains",
+        "polygon",
+        "minimal"
+      ]
+    },
+    {
+      "parent": "Digital Art",
+      "file": "abstract-liquid-swirl.png",
+      "keywords": [
+        "abstract",
+        "liquid",
+        "swirl",
+        "fluid"
+      ]
+    },
+    {
+      "parent": "Digital Art",
+      "file": "futuristic-scifi-portal.png",
+      "keywords": [
+        "scifi",
+        "portal",
+        "space",
+        "energy"
+      ]
+    },
+    {
+      "parent": "Digital Art",
+      "file": "pixel-art-castle.png",
+      "keywords": [
+        "pixelart",
+        "castle",
+        "retro",
+        "8bit"
+      ]
+    },
+    {
+      "parent": "Digital Art",
+      "file": "fractal-mandala-blossom.png",
+      "keywords": [
+        "fractal",
+        "mandala",
+        "blossom",
+        "sacred"
+      ]
+    },
+    {
+      "parent": "Graphic Design",
+      "file": "swiss-minimalist-poster.png",
+      "keywords": [
+        "swiss",
+        "minimalist",
+        "poster",
+        "clean"
+      ]
+    },
+    {
+      "parent": "Graphic Design",
+      "file": "bauhaus-primary-shapes.png",
+      "keywords": [
+        "bauhaus",
+        "primary",
+        "shapes",
+        "classic"
+      ]
+    },
+    {
+      "parent": "Graphic Design",
+      "file": "retro-duotone-portrait.png",
+      "keywords": [
+        "duotone",
+        "retro",
+        "bold",
+        "contrast"
+      ]
+    },
+    {
+      "parent": "Graphic Design",
+      "file": "brutalist-monochrome-grid.png",
+      "keywords": [
+        "brutalist",
+        "monochrome",
+        "grid",
+        "typography"
+      ]
+    },
+    {
+      "parent": "Graphic Design",
+      "file": "modern-monogram-logo.png",
+      "keywords": [
+        "logo",
+        "monogram",
+        "brand",
+        "vector"
+      ]
+    },
+    {
+      "parent": "Graphic Design",
+      "file": "pastel-gradient-mesh.png",
+      "keywords": [
+        "gradient",
+        "pastel",
+        "mesh",
+        "soft"
+      ]
+    },
+    {
+      "parent": "Graphic Design",
+      "file": "dark-mode-ui-dashboard.png",
+      "keywords": [
+        "ui",
+        "dashboard",
+        "darkmode",
+        "interface"
+      ]
+    },
+    {
+      "parent": "Graphic Design",
+      "file": "cosmic-badge-emblem.png",
+      "keywords": [
+        "badge",
+        "emblem",
+        "cosmic",
+        "symbol"
+      ]
+    },
+    {
+      "parent": "Animations",
+      "file": "pulse-loading-ring.gif",
+      "keywords": [
+        "animation",
+        "loading",
+        "pulse",
+        "ring"
+      ]
+    },
+    {
+      "parent": "Animations",
+      "file": "bouncing-pixel-cube.gif",
+      "keywords": [
+        "animation",
+        "cube",
+        "bounce",
+        "pixel"
+      ]
+    },
+    {
+      "parent": "Animations",
+      "file": "rainbow-radar-sweep.gif",
+      "keywords": [
+        "animation",
+        "radar",
+        "sweep",
+        "glow"
+      ]
+    },
+    {
+      "parent": "Animations",
+      "file": "hypnotic-spiral-wave.gif",
+      "keywords": [
+        "animation",
+        "spiral",
+        "hypnotic",
+        "wave"
+      ]
+    },
+    {
+      "parent": "Animations",
+      "file": "heartbeat-ekg-flash.gif",
+      "keywords": [
+        "animation",
+        "heartbeat",
+        "ekg",
+        "vital"
+      ]
+    },
+    {
+      "parent": "Animations",
+      "file": "matrix-falling-code.gif",
+      "keywords": [
+        "animation",
+        "matrix",
+        "code",
+        "green"
+      ]
+    },
+    {
+      "parent": "Animations",
+      "file": "orbiting-satellites.gif",
+      "keywords": [
+        "animation",
+        "orbit",
+        "space",
+        "satellite"
+      ]
+    },
+    {
+      "parent": "Animations",
+      "file": "color-ripple-splash.gif",
+      "keywords": [
+        "animation",
+        "ripple",
+        "splash",
+        "water"
+      ]
+    },
+    {
+      "parent": "Animations",
+      "file": "audio-visualizer-bars.gif",
+      "keywords": [
+        "animation",
+        "audio",
+        "music",
+        "visualizer"
+      ]
+    },
+    {
+      "parent": "Animations",
+      "file": "spinning-starburst.gif",
+      "keywords": [
+        "animation",
+        "starburst",
+        "spin",
+        "burst"
+      ]
+    },
+    {
+      "parent": "Video Clips",
+      "file": "swirling-galaxy-vortex.mp4",
+      "keywords": [
+        "video",
+        "galaxy",
+        "vortex",
+        "space"
+      ]
+    },
+    {
+      "parent": "Video Clips",
+      "file": "kinetic-particle-cloud.mp4",
+      "keywords": [
+        "video",
+        "particles",
+        "kinetic",
+        "motion"
+      ]
+    },
+    {
+      "parent": "Video Clips",
+      "file": "neon-tunnel-flythrough.mp4",
+      "keywords": [
+        "video",
+        "tunnel",
+        "neon",
+        "speed"
+      ]
+    },
+    {
+      "parent": "Video Clips",
+      "file": "dynamic-color-flow.mp4",
+      "keywords": [
+        "video",
+        "color",
+        "flow",
+        "liquid"
+      ]
+    },
+    {
+      "parent": "Video Clips",
+      "file": "spinning-3d-wireframe.mp4",
+      "keywords": [
+        "video",
+        "wireframe",
+        "3d",
+        "geometry"
+      ]
+    },
+    {
+      "parent": "Video Clips",
+      "file": "liquid-wave-simulation.mp4",
+      "keywords": [
+        "video",
+        "liquid",
+        "wave",
+        "fluid"
+      ]
+    },
+    {
+      "parent": "Video Clips",
+      "file": "solar-flare-burst.mp4",
+      "keywords": [
+        "video",
+        "solar",
+        "flare",
+        "energy"
+      ]
+    },
+    {
+      "parent": "Video Clips",
+      "file": "clockwork-gear-motion.mp4",
+      "keywords": [
+        "video",
+        "clockwork",
+        "gears",
+        "mechanical"
+      ]
+    },
+    {
+      "parent": "Video Clips",
+      "file": "digital-matrix-flow.mp4",
+      "keywords": [
+        "video",
+        "matrix",
+        "digital",
+        "cyberspace"
+      ]
+    },
+    {
+      "parent": "Video Clips",
+      "file": "aurora-borealis-wave.mp4",
+      "keywords": [
+        "video",
+        "aurora",
+        "borealis",
+        "northern-lights"
+      ]
+    }
+  ]
+}

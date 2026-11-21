@@ -3,6 +3,8 @@ import { Film } from 'lucide-react';
 import { checkRecoveryState, createKeyword, createParent, createVault, importMedia, ImportError, initializeVault, moveMedia, readVaultMetadata, scanVault, updateMediaKeywords, validateFolderName, type LocalDirectoryHandle, type LocalMedia, type VaultContents } from '../lib/local-vault';
 import { captureDrop, collectDrop, type SourceCollection } from '../lib/import-sources';
 import { loadVaultHandle, saveVaultHandle } from '../lib/vault-handle';
+import { observePreview } from '../lib/preview-visibility';
+import { createTestVaultHandle } from '../lib/test-vault-handle';
 import { BatchImport, type BatchItem } from './BatchImport';
 import type { BatchResult } from '../lib/batch-import';
 import { TagPicker, tagKey } from './TagPicker';
@@ -42,10 +44,9 @@ export function LocalVault() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [keywordFilter, setKeywordFilter] = useState<string[]>([]);
+  const [searchFilter, setSearchFilter] = useState<string[]>([]);
   const [keywords, setKeywords] = useState<string[]>([]);
-  const [parent, setParent] = useState('');
-  const [type, setType] = useState<MediaType | 'all'>('all');
+  const [types, setTypes] = useState<MediaType[]>(['image', 'gif', 'video']);
   const [selected, setSelected] = useState<LocalMedia>();
   const [creating, setCreating] = useState(false);
   const [vaultName, setVaultName] = useState('');
@@ -132,9 +133,8 @@ export function LocalVault() {
     setDirectory(handle);
     setContents(result);
     setKeywords(metadata.keywords);
-    setParent('');
-    setKeywordFilter([]);
-    setType('all');
+    setSearchFilter([]);
+    setTypes(['image', 'gif', 'video']);
     try {
       await saveVaultHandle(handle);
       setRemembered(handle);
@@ -155,6 +155,22 @@ export function LocalVault() {
       await open(handle);
     } catch (caught) {
       if (!(caught instanceof DOMException && caught.name === 'AbortError')) setError(message(caught));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function openTest() {
+    setError('');
+    setNotice('');
+    setPending(undefined);
+    setCreating(false);
+    setBusy(true);
+    try {
+      const handle = await createTestVaultHandle();
+      await open(handle);
+    } catch (caught) {
+      setError(message(caught));
     } finally {
       setBusy(false);
     }
@@ -315,11 +331,34 @@ export function LocalVault() {
     }
   }
 
-  const visible = contents?.media.filter((item) =>
-    (!parent || item.parent === parent) &&
-    (type === 'all' || item.type === type) &&
-    keywordFilter.every((term) => item.keywords.some((keyword) => tagKey(keyword) === tagKey(term))),
-  ) ?? [];
+  const allMediaTypes: MediaType[] = ['image', 'gif', 'video'];
+  const isAll = types.length === allMediaTypes.length;
+
+  function toggleType(target: MediaType) {
+    if (isAll) {
+      setTypes([target]);
+    } else if (types.includes(target)) {
+      if (types.length === 1) {
+        setTypes(allMediaTypes);
+      } else {
+        setTypes(types.filter((t) => t !== target));
+      }
+    } else {
+      setTypes([...types, target]);
+    }
+  }
+
+  function selectAll() {
+    setTypes(allMediaTypes);
+  }
+
+  const visible = contents?.media.filter((item) => {
+    if (!types.includes(item.type)) return false;
+    return searchFilter.every((term) => {
+      const target = tagKey(term);
+      return tagKey(item.parent) === target || item.keywords.some((keyword) => tagKey(keyword) === target);
+    });
+  }) ?? [];
 
   if (!directory || !contents) {
     return (
@@ -339,6 +378,7 @@ export function LocalVault() {
             <button className="secondary" type="button" disabled={!picker || busy} onClick={() => { setCreating(true); setPending(undefined); setError(''); }}>New vault</button>
             <button className="primary" type="button" disabled={!picker || busy} onClick={choose}>Choose folder</button>
           </div>
+          <button className="secondary" type="button" disabled={busy} onClick={openTest}>Open test vault</button>
           {creating && <form className="local-form" onSubmit={create}>
             <label>Vault name<input value={vaultName} onChange={(event) => setVaultName(event.target.value)} required autoFocus /></label>
             <div className="form-actions"><button className="secondary" type="button" disabled={busy} onClick={() => setCreating(false)}>Cancel</button><button className="primary" type="submit" disabled={busy}>Choose location</button></div>
@@ -354,28 +394,24 @@ export function LocalVault() {
       <header className="topbar">
         <h1 className="local-vault-name">{directory.name}</h1>
         <div className="topbar-actions local-actions">
-          <button className="secondary" type="button" onClick={() => { setWriteError(''); setIncoming(undefined); setDialog('import'); }} disabled={busy || writing}>Add media</button>
           <button className="secondary" type="button" onClick={refresh} disabled={busy || writing}>Refresh</button>
+          <button className="secondary" type="button" onClick={() => { setWriteError(''); setIncoming(undefined); setDialog('import'); }} disabled={busy || writing}>Add media</button>
           <button className="secondary" type="button" disabled={busy || writing} onClick={() => { setDirectory(undefined); setContents(undefined); setSelected(undefined); setError(''); }}>Close vault</button>
         </div>
       </header>
       <section className="search-section local-controls">
-        <TagPicker label="Parent tag" placeholder="Parent Tag" values={parent ? [parent] : []} options={contents.parents} disabled={writing}
-          onChange={(values) => setParent(values[0] ?? '')} onCreate={async (name) => {
-            const valid = validateFolderName(name);
-            await tagWrite(() => createParent(directory, valid), true);
-            return valid;
-          }} />
-        <TagPicker label="Search keywords" placeholder="Search keywords" values={keywordFilter} options={keywords} multiple disabled={writing}
-          onChange={setKeywordFilter} onCreate={addKeyword} />
+        <TagPicker label={`Search ${directory.name}`} placeholder={`Search ${directory.name}`} values={searchFilter}
+          options={Array.from(new Set([...contents.parents, ...keywords]))} multiple disabled={writing}
+          onChange={setSearchFilter} onCreate={addKeyword} />
         <div className="media-type-buttons" role="group" aria-label="Media type">
-          {([['all', 'All'], ['image', 'Images'], ['gif', 'GIFs'], ['video', 'Videos']] as const).map(([value, label]) =>
-            <button type="button" key={value} aria-pressed={type === value} onClick={() => setType(value)}>{label}</button>)}
+          <button type="button" aria-pressed={isAll} onClick={selectAll}>All</button>
+          <button type="button" aria-pressed={!isAll && types.includes('image')} onClick={() => toggleType('image')}>Images</button>
+          <button type="button" aria-pressed={!isAll && types.includes('gif')} onClick={() => toggleType('gif')}>GIFs</button>
+          <button type="button" aria-pressed={!isAll && types.includes('video')} onClick={() => toggleType('video')}>Videos</button>
         </div>
       </section>
       <section className="results-section">
         {error && <p className="error" role="alert">{error}</p>}
-        {notice && <p className="local-notice" role="status">{notice}</p>}
         {(contents.unindexed > 0 || contents.missing.length > 0 || contents.rootMedia > 0 || contents.nestedFolders > 0 || contents.recoveryBackups.length > 0 || contents.pendingOperations.length > 0) && (
           <div className="local-notices">
             {contents.unindexed > 0 && <p>{contents.unindexed} media {contents.unindexed === 1 ? 'file has' : 'files have'} no metadata and {contents.unindexed === 1 ? 'is' : 'are'} shown without keywords.</p>}
@@ -425,25 +461,33 @@ function LocalFileView({ item, large = false }: { item: LocalMedia; large?: bool
     let objectUrl = '';
     setUrl('');
     setError('');
-    if (item.type !== 'video' || large) {
-      item.handle.getFile().then((file) => {
-        if (active) {
-          objectUrl = URL.createObjectURL(file);
-          setUrl(objectUrl);
-        }
-      }).catch(() => { if (active) setError('Could not read this file. Refresh the vault and check access.'); });
-    }
+    item.handle.getFile().then((file) => {
+      if (active) {
+        objectUrl = URL.createObjectURL(file);
+        setUrl(objectUrl);
+      }
+    }).catch(() => { if (active) setError('Could not read this file. Refresh the vault and check access.'); });
     return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [item, large]);
-  if (error) return <p className="error">{error}</p>;
-  if (item.type === 'video' && !large) return <div className="media-preview video-preview"><Film size={30} /><span>VIDEO</span></div>;
-  if (!url) return <div className="media-preview">Loading…</div>;
-  if (item.type === 'video') return <video className="detail-media" src={url} controls playsInline preload="metadata" onError={() => setError('This browser could not play the video.')} />;
-  return <img className={large ? 'detail-media' : 'media-preview'} src={url} alt={item.name} loading="lazy" onError={() => setError('This browser could not display the image.')} />;
+  if (error) return large ? <p className="error">{error}</p> : <div className="media-preview" title={error}><span className="visually-hidden">{error}</span>!</div>;
+  if (!url) return <div className="media-preview" />;
+  if (item.type === 'video') return large
+    ? <video className="detail-media" src={url} controls playsInline preload="metadata" onError={() => setError('This browser could not play the video.')} />
+    : <video className="media-preview" src={url} autoPlay muted loop playsInline preload="metadata" aria-hidden="true" onError={() => setError('This browser could not play the video.')} />;
+  return <img className={large ? 'detail-media' : 'media-preview'} src={url} alt={large ? item.name : ''} decoding="async" onError={() => setError('This browser could not display the image.')} />;
 }
 
 function LocalTile({ item, onSelect }: { item: LocalMedia; onSelect: (item: LocalMedia) => void }) {
-  return <button className="local-tile" type="button" onClick={() => onSelect(item)}><LocalFileView item={item} /><span>{item.parent} / {item.name}</span></button>;
+  const ref = useRef<HTMLButtonElement>(null);
+  const [active, setActive] = useState(false);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    return observePreview(element, item.type === 'video' ? 'video' : 'image', setActive);
+  }, [item.type]);
+  return <button ref={ref} className="local-tile" type="button" aria-label={`${item.parent} / ${item.name}`} onClick={() => onSelect(item)}>
+    {active ? <LocalFileView item={item} /> : <div className="media-preview">{item.type === 'video' && <Film size={30} aria-hidden="true" />}</div>}
+  </button>;
 }
 
 function useDialogFocus(container: RefObject<HTMLElement>, onClose: () => void, closingDisabled = false) {
