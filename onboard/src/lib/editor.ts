@@ -105,7 +105,7 @@ async function exportWithFfmpeg(
             ...(hasAudio ? ['-map', '[aout]', '-c:a', 'aac', '-b:a', '128k'] : ['-an']),
             '-c:v', 'libx264',
             '-preset', 'superfast',
-            '-crf', '23',
+            '-crf', '18',
             '-pix_fmt', 'yuv420p',
             '-movflags', '+faststart',
             '-f', 'mp4',

@@ -4,6 +4,10 @@ This log records product and interface iterations so prior decisions can be unde
 
 ## 2026-11-23
 
+### Higher-quality MP4 exports
+
+- Lower the H.264 export CRF from 23 to 18 to reduce compression artifacts, at the cost of potentially larger files.
+
 ### Optional local MP4 remux
 
 - Add an opt-in checkbox to remux a selected or dropped local MP4 before editing, with cancellation and FFmpeg diagnostics.
