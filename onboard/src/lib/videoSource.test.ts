@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { getVideoContainerExtension, isGifFile, isSupportedStitchFile, isSupportedVideoFile } from './videoSource';
+import { getVideoContainerExtension, isGifFile, isMp4File, isSupportedStitchFile, isSupportedVideoFile } from './videoSource';
 
 test('accepts iPhone QuickTime videos and MP4 videos by extension or video MIME type', () => {
   assert.equal(isSupportedVideoFile({ name: 'clip.MOV', type: 'video/quicktime' }), true);
@@ -39,4 +39,14 @@ test('keeps animated GIF and WEBM out of the existing MP4/MOV stitch workflow', 
   assert.equal(isSupportedStitchFile({ name: 'clip.mov', type: 'video/quicktime' }), true);
   assert.equal(isSupportedStitchFile({ name: 'clip.webm', type: 'video/webm' }), false);
   assert.equal(isSupportedStitchFile({ name: 'clip.gif', type: 'image/gif' }), false);
+});
+
+test('identifies MP4 sources for opt-in local remuxing', () => {
+  assert.equal(isMp4File({ name: 'clip.MP4', type: '' }), true);
+  assert.equal(isMp4File({ name: 'clip', type: 'video/mp4' }), true);
+  assert.equal(isMp4File({ name: 'clip.mov', type: 'video/quicktime' }), false);
+  assert.equal(isMp4File({ name: 'clip.webm', type: 'video/webm' }), false);
+  assert.equal(isMp4File({ name: 'clip.gif', type: 'image/gif' }), false);
+  assert.equal(isMp4File({ name: 'photo.mp4', type: 'image/jpeg' }), false);
+  assert.equal(isMp4File({ name: 'file.txt', type: '' }), false);
 });

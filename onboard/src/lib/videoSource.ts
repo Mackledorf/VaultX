@@ -13,6 +13,11 @@ export function isGifFile(file: Pick<File, 'name' | 'type'>) {
   return file.name.toLowerCase().endsWith('.gif');
 }
 
+export function isMp4File(file: Pick<File, 'name' | 'type'>) {
+  return !file.type.toLowerCase().startsWith('image/')
+    && isSupportedVideoFile(file) && !isGifFile(file) && getVideoContainerExtension(file) === '.mp4';
+}
+
 export function isSupportedStitchFile(file: Pick<File, 'name' | 'type'>) {
   return isSupportedVideoFile(file) && !isGifFile(file) && getVideoContainerExtension(file) !== '.webm';
 }

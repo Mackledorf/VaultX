@@ -4,6 +4,11 @@ This log records product and interface iterations so prior decisions can be unde
 
 ## 2026-11-23
 
+### Optional local MP4 remux
+
+- Add an opt-in checkbox to remux a selected or dropped local MP4 before editing, with cancellation and FFmpeg diagnostics.
+- Rationale: let users prepare an already downloaded MP4 locally when an extension fetch cannot complete.
+
 ### Optional direct MP4 remux
 
 - Add an opt-in per-source extension checkbox to remux a direct MP4 locally before opening it in Onboard or downloading it; keep the existing unchecked actions unchanged.

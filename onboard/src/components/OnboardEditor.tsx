@@ -12,7 +12,7 @@ import { fetchExtensionMp4, fetchSharedPost, isSharedPostUrl, type ImportedRemux
 import { convertGifToMp4, remuxDirectMp4, remuxStreamToMp4 } from '../lib/sourcePreparation';
 import { stitchVideos } from '../lib/stitch';
 import { addTimelineClip, zoomTimeline } from '../lib/timeline';
-import { isGifFile, isSupportedVideoFile } from '../lib/videoSource';
+import { isGifFile, isMp4File, isSupportedVideoFile } from '../lib/videoSource';
 import type { VideoEditRecipe } from '../types';
 
 const DEFAULT_FRAME_DURATION = 1 / 30;
@@ -218,6 +218,7 @@ export function OnboardEditor() {
   const [remoteSourceProgress, setRemoteSourceProgress] = useState<RemoteSourceProgressState | null>(null);
   const [remuxNotice, setRemuxNotice] = useState('');
   const [remuxDownload, setRemuxDownload] = useState<File | null>(null);
+  const [remuxLocalImport, setRemuxLocalImport] = useState(false);
   const [remoteSourceHandoff] = useState(() => {
     const params = new URLSearchParams(window.location.hash.slice(1));
     return { source: params.get('source'), token: params.get('import') };
@@ -598,6 +599,31 @@ export function OnboardEditor() {
 
   function importLocalSources(files: File[]) {
     if (!files.length) return;
+    if (remuxLocalImport) {
+      if (files.length !== 1 || !isMp4File(files[0])) {
+        setError('Remux on import requires one MP4 video. Uncheck it to import other media.');
+        return;
+      }
+      const source = files[0];
+      const controller = new AbortController();
+      remoteImportController.current = controller;
+      setError('');
+      setRemoteSourceProgress({ fileName: source.name, loaded: 0, total: null, phase: 'remuxing' });
+      void remuxDirectMp4(source, controller.signal).then((result) => {
+        if (remoteImportController.current !== controller) return;
+        loadVideo(result.file, source.name);
+        setRemuxNotice(formatRemuxNotice(result.warnings));
+      }).catch((preparationError: unknown) => {
+        if (remoteImportController.current !== controller || controller.signal.aborted) return;
+        setError(preparationError instanceof Error ? preparationError.message : 'Could not remux this MP4.');
+      }).finally(() => {
+        if (remoteImportController.current === controller) {
+          remoteImportController.current = null;
+          setRemoteSourceProgress(null);
+        }
+      });
+      return;
+    }
     if (files.every(isStillImage)) {
       const controller = new AbortController();
       gifPreparationController.current = controller;
@@ -660,7 +686,7 @@ export function OnboardEditor() {
     const files = Array.from(event.currentTarget.files ?? []);
     event.currentTarget.value = '';
     if (!files.length) return;
-    if (gifPreparationController.current) {
+    if (gifPreparationController.current || remoteImportController.current) {
       setError('Wait for the current source operation to finish before stitching videos.');
       return;
     }
@@ -923,8 +949,7 @@ export function OnboardEditor() {
           remoteImportController.current = null;
           return;
         }
-        const warning = source.warnings.length ? ` FFmpeg warnings: ${source.warnings.join(' | ')}` : '';
-        setRemuxNotice(`Remuxed without re-encoding. Check the output; remuxing does not verify completeness or decrypt protected media.${warning}`);
+        setRemuxNotice(formatRemuxNotice(source.warnings));
         if (source.action === 'download') {
           setRemuxDownload(source.file);
           downloadExport(source.file, source.file.name);
@@ -2098,7 +2123,7 @@ export function OnboardEditor() {
                 }}>
                   <Upload size={16} aria-hidden="true" /> Source
                 </button>
-                <button type="button" disabled={isStitching || gifImportProgress !== null || hasPendingExports} onClick={() => {
+                <button type="button" disabled={isStitching || gifImportProgress !== null || remoteSourceProgress !== null || hasPendingExports} onClick={() => {
                   setMobileActionsOpen(false);
                   setMobilePanel('video');
                   stitchInput.current?.click();
@@ -2302,12 +2327,16 @@ export function OnboardEditor() {
                 type="button"
                 aria-label="Stitch multiple videos"
                 title={isStitching ? 'Stitching videos' : hasPendingExports ? 'Wait for queued exports to finish before stitching' : 'Stitch videos and replace the current source'}
-                disabled={isStitching || gifImportProgress !== null || hasPendingExports}
+                disabled={isStitching || gifImportProgress !== null || remoteSourceProgress !== null || hasPendingExports}
                 onClick={() => stitchInput.current?.click()}
               >
                 <Combine size={16} />
               </button>
             </div>
+            <label className="local-remux-option">
+              <input type="checkbox" checked={remuxLocalImport} disabled={remoteSourceProgress !== null || isStitching || gifImportProgress !== null} onChange={(event) => setRemuxLocalImport(event.currentTarget.checked)} />
+              Remux MP4 on import
+            </label>
             {isStitching && (
               <div className="stitch-progress" role="status" aria-live="polite">
                 <span>Stitching videos · {stitchProgress ?? 0}%</span>
@@ -2371,7 +2400,6 @@ export function OnboardEditor() {
                 }}>Cancel</button>
               </div>
             )}
-            {file && remuxNotice && <p className="remux-notice" role="status">{remuxNotice}</p>}
           </section>
         </aside>
 
@@ -2531,12 +2559,26 @@ export function OnboardEditor() {
               </>
             )}
             {file && remuxNotice && (
-              <div className="mobile-remux-notice" role="status">
+              <div className="remux-notice" role="status">
                 <span>{remuxNotice}</span>
                 <button type="button" onClick={() => setRemuxNotice('')}>Dismiss</button>
               </div>
             )}
           </div>
+          <label className="local-remux-option mobile-local-remux-option">
+            <input type="checkbox" checked={remuxLocalImport} disabled={remoteSourceProgress !== null || isStitching || gifImportProgress !== null} onChange={(event) => setRemuxLocalImport(event.currentTarget.checked)} />
+            Remux MP4 on import
+          </label>
+          {file && remoteSourceProgress && (
+            <div className="mobile-stitch-status" role="status" aria-live="polite">
+              <span>{remoteSourceProgress.phase === 'remuxing' ? 'Remuxing' : 'Loading'} {remoteSourceProgress.fileName}</span>
+              <button className="tool-button" type="button" onClick={() => {
+                remoteImportController.current?.abort();
+                remoteImportController.current = null;
+                setRemoteSourceProgress(null);
+              }}>Cancel</button>
+            </div>
+          )}
           {isStitching && (
             <div className="mobile-stitch-status" role="status" aria-live="polite">
               <span>Stitching videos · {stitchProgress ?? 0}%</span>
@@ -3025,6 +3067,11 @@ function createSavedLookThumbnail(
 
 function clamp(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value));
+}
+
+function formatRemuxNotice(warnings: string[]) {
+  const warning = warnings.length ? ` FFmpeg warnings: ${warnings.join(' | ')}` : '';
+  return `Remuxed without re-encoding. Check the output; remuxing does not verify completeness or decrypt protected media.${warning}`;
 }
 
 function downloadExport(output: Blob, fileName: string) {
