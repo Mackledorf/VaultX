@@ -109,6 +109,52 @@ test('transfers the selected extensionless MP4 to the editor', async () => {
   }
 });
 
+test('carries only the selected remux action through the one-time MP4 handoff', async () => {
+  const originalFetch = globalThis.fetch;
+  const token = '33333333-3333-4333-8333-333333333333';
+  allowed = true;
+  globalThis.fetch = async () => new Response('test', { headers: { 'content-type': 'video/mp4' } });
+  try {
+    for (const action of ['open', 'download']) {
+      session[`import:${token}`] = { kind: 'mp4', url: 'https://cdn.example/clip.mp4', remux: true, action };
+      const port = createPort();
+      connect(port);
+      port.send({ type: 'start-direct', token });
+      assert.equal((await port.next('start')).remuxAction, action);
+      await port.next('chunk');
+      port.send({ type: 'ack' });
+      await port.next('done');
+      assert.equal(session[`import:${token}`], undefined);
+    }
+    session[`import:${token}`] = { kind: 'mp4', url: 'https://cdn.example/clip.mp4', remux: true, action: 'invalid' };
+    const port = createPort();
+    connect(port);
+    port.send({ type: 'start-direct', token });
+    assert.match((await port.next('error')).message, /\[IMPORT_HANDOFF\]/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('rejects an incomplete advertised response before remuxing', async () => {
+  const originalFetch = globalThis.fetch;
+  const token = '66666666-6666-4666-8666-666666666666';
+  allowed = true;
+  session[`import:${token}`] = { kind: 'mp4', url: 'https://cdn.example/clip.mp4', remux: true, action: 'open' };
+  globalThis.fetch = async () => new Response('test', { headers: { 'content-type': 'video/mp4', 'content-length': '8' } });
+  try {
+    const port = createPort();
+    connect(port);
+    port.send({ type: 'start-direct', token });
+    await port.next('chunk');
+    port.send({ type: 'ack' });
+    assert.match((await port.next('error')).message, /\[IMPORT_INCOMPLETE\]/);
+    assert.equal(port.messages.some((message) => message.type === 'done'), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test('imports a discovered shared post through the existing resolver', async () => {
   const originalFetch = globalThis.fetch;
   allowed = true;

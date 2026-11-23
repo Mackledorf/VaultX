@@ -7,3 +7,7 @@ export function buildStreamRemuxArgs(hasSeparateAudio: boolean) {
     '-c', 'copy', '-movflags', '+faststart', '-f', 'mp4', 'output.mp4',
   ];
 }
+
+export function buildDirectMp4RemuxArgs() {
+  return ['-i', 'input.mp4', '-map', '0:v:0', '-map', '0:a?', '-c', 'copy', 'output.mp4'];
+}

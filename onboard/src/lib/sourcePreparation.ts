@@ -4,7 +4,50 @@ import coreURL from '@ffmpeg/core?url';
 import wasmURL from '@ffmpeg/core/wasm?url';
 import { describeFfmpegFailure } from './exportDiagnostics';
 import type { ImportedStream } from './sharedSource';
-import { buildStreamRemuxArgs } from './streamRemux';
+import { buildDirectMp4RemuxArgs, buildStreamRemuxArgs } from './streamRemux';
+
+export async function remuxDirectMp4(file: File, signal: AbortSignal) {
+  if (signal.aborted) throw new DOMException('Remux cancelled.', 'AbortError');
+  const ffmpeg = new FFmpeg();
+  const logs: string[] = [];
+  const onAbort = () => ffmpeg.terminate();
+  const onLog = ({ message }: { message: string }) => {
+    logs.push(message);
+    if (logs.length > 200) logs.shift();
+  };
+  signal.addEventListener('abort', onAbort, { once: true });
+  ffmpeg.on('log', onLog);
+  try {
+    await ffmpeg.load({ coreURL, wasmURL });
+    if (signal.aborted) throw new DOMException('Remux cancelled.', 'AbortError');
+    await ffmpeg.writeFile('input.mp4', await fetchFile(file));
+    if (signal.aborted) throw new DOMException('Remux cancelled.', 'AbortError');
+    const exitCode = await ffmpeg.exec(buildDirectMp4RemuxArgs());
+    if (signal.aborted) throw new DOMException('Remux cancelled.', 'AbortError');
+    if (exitCode !== 0) throw new Error(`FFmpeg exited with code ${exitCode}.`);
+    const output = await ffmpeg.readFile('output.mp4');
+    if (typeof output === 'string' || output.byteLength < 12 || String.fromCharCode(...output.subarray(4, 8)) !== 'ftyp') {
+      throw new Error('FFmpeg did not produce an MP4 container header.');
+    }
+    const bytes = new Uint8Array(output.byteLength);
+    bytes.set(output);
+    const baseName = file.name.replace(/\.mp4$/i, '') || 'video';
+    const warnings = logs.filter((line) => /warn|corrupt|invalid|error|truncat|discard|non.monoton/i.test(line))
+      .slice(-2).map((line) => line.replace(/\s+/g, ' ').trim().slice(0, 240));
+    return { file: new File([bytes], `${baseName}_remuxed.mp4`, { type: 'video/mp4' }), warnings };
+  } catch (error) {
+    if (signal.aborted) throw new DOMException('Remux cancelled.', 'AbortError');
+    const details = logs.filter((line) => /error|fail|invalid|not found|unable|cannot|unsupported|corrupt/i.test(line))
+      .slice(-2).map((line) => line.replace(/\s+/g, ' ').trim().slice(0, 240));
+    const message = error instanceof Error ? error.message : String(error);
+    const memory = /out of memory|allocation failed|cannot allocate memory|memory access out of bounds|cannot enlarge memory/i.test([...logs, message].join('\n'));
+    throw new Error(`[REMUX_FAILED] ${memory ? 'The browser ran out of memory while remuxing.' : 'Could not remux this MP4 locally.'} ${message}${details.length ? ` Details: ${details.join(' | ')}` : ''}`);
+  } finally {
+    signal.removeEventListener('abort', onAbort);
+    ffmpeg.off('log', onLog);
+    ffmpeg.terminate();
+  }
+}
 
 export async function remuxStreamToMp4(source: ImportedStream, signal: AbortSignal) {
   if (signal.aborted) throw new DOMException('Stream preparation cancelled.', 'AbortError');

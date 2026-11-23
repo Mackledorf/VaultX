@@ -77,6 +77,7 @@ test('imports a selected MP4 through a one-time extension token', async () => {
     };
     port.postMessage({ type: 'ready' });
   });
+
   try {
     const file = await fetchExtensionMp4('selected-token', () => {}, new AbortController().signal);
     assert.ok(file instanceof File);
@@ -85,6 +86,38 @@ test('imports a selected MP4 through a one-time extension token', async () => {
   } finally {
     connection?.close();
     restore();
+  }
+});
+
+test('preserves the selected remux action and rejects invalid handoff metadata', async () => {
+  for (const action of ['open', 'download', 'invalid']) {
+    let connection: MessagePort | undefined;
+    const restore = installWindow((port) => {
+      connection = port;
+      port.onmessage = (event: MessageEvent<{ type: string }>) => {
+        if (event.data.type === 'start-direct') {
+          port.postMessage({ type: 'start', name: 'clip.mp4', total: 4, remuxAction: action });
+          port.postMessage({ type: 'chunk', data: btoa('test') });
+        } else if (event.data.type === 'ack') port.postMessage({ type: 'done' });
+        else if (event.data.type === 'close') port.close();
+      };
+      port.postMessage({ type: 'ready' });
+    });
+    try {
+      const pending = fetchExtensionMp4('selected-token', () => {}, new AbortController().signal);
+      if (action === 'invalid') {
+        await assert.rejects(pending, /\[IMPORT_BRIDGE\] Invalid remux request/);
+      } else {
+        const source = await pending;
+        assert.ok(!(source instanceof File));
+        assert.equal(source.kind, 'remux');
+        assert.equal(source.action, action);
+        assert.equal(await source.file.text(), 'test');
+      }
+    } finally {
+      connection?.close();
+      restore();
+    }
   }
 });
 
@@ -219,6 +252,7 @@ test('receives separate stream tracks through acknowledged chunks', async () => 
   try {
     const source = await fetchExtensionMp4('selected-token', () => {}, new AbortController().signal);
     assert.ok(!(source instanceof File));
+    assert.equal(source.kind, 'hls');
     assert.equal(await source.video.text(), 'video');
     assert.equal(await source.audio?.text(), 'audio');
   } finally {

@@ -2,6 +2,14 @@
 
 This log records product and interface iterations so prior decisions can be understood and individual changes can be reviewed or restored without undoing unrelated work. For older milestones, exact dates were not recorded.
 
+## 2026-11-23
+
+### Optional direct MP4 remux
+
+- Add an opt-in per-source extension checkbox to remux a direct MP4 locally before opening it in Onboard or downloading it; keep the existing unchecked actions unchanged.
+- Show processing, cancellation, and FFmpeg diagnostics, and avoid treating stream-copy output as proof of complete or decrypted media.
+- Rationale: let users try repairing compatible MP4 packaging without re-encoding or uploading media.
+
 ## 2026-11-18
 
 ### Unified section aspect ratios

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
-import { buildStreamRemuxArgs } from './streamRemux';
+import { buildDirectMp4RemuxArgs, buildStreamRemuxArgs } from './streamRemux';
 
 type TestCore = {
   exec: (...args: string[]) => void;
@@ -68,6 +68,50 @@ test('bundled FFmpeg remuxes fragmented HLS video and separate audio without cha
     assert.ok(videoTime !== undefined && audioTime !== undefined);
     assert.ok(outputTimes.has(0) && outputTimes.has(1));
     assert.ok(Math.abs((outputTimes.get(0)! - outputTimes.get(1)!) - (videoTime - audioTime)) < 0.002, 'Audio/video start offset changed');
+  } finally {
+    if (previousSelf) Object.defineProperty(globalThis, 'self', previousSelf);
+    else Reflect.deleteProperty(globalThis, 'self');
+  }
+});
+
+test('bundled FFmpeg remuxes direct MP4 video and all audio tracks and rejects malformed input', async () => {
+  const previousSelf = Object.getOwnPropertyDescriptor(globalThis, 'self');
+  Object.defineProperty(globalThis, 'self', { configurable: true, value: { location: { href: 'file:///ffmpeg-core.js' } } });
+  try {
+    const require = createRequire(import.meta.url);
+    const createCore: (options: { wasmBinary: Buffer }) => Promise<TestCore> = require('@ffmpeg/core');
+    const core = await createCore({ wasmBinary: readFileSync(require.resolve('@ffmpeg/core/wasm')) });
+    const logs: string[] = [];
+    core.setLogger(({ message }) => logs.push(message));
+    const run = (...args: string[]) => {
+      logs.length = 0;
+      core.exec('-y', ...args);
+      const code = core.ret;
+      core.reset();
+      assert.equal(code, 0, logs.slice(-15).join('\n'));
+    };
+    for (const withAudio of [false, true]) {
+      run('-f', 'lavfi', '-i', 'testsrc2=size=128x72:rate=10:duration=2',
+        ...(withAudio ? ['-f', 'lavfi', '-i', 'sine=frequency=440:duration=2',
+          '-f', 'lavfi', '-i', 'sine=frequency=880:duration=2'] : []),
+        '-map', '0:v:0', ...(withAudio ? ['-map', '1:a:0', '-map', '2:a:0', '-c:a', 'aac'] : ['-an']),
+        '-c:v', 'libx264', 'input.mp4');
+      run(...buildDirectMp4RemuxArgs());
+      for (const [map, codec, format] of [
+        ['0:v:0', 'rawvideo', 'rawvideo'],
+        ...(withAudio ? [['0:a:0', 'pcm_s16le', 's16le'], ['0:a:1', 'pcm_s16le', 's16le']] : []),
+      ]) {
+        run('-i', 'input.mp4', '-map', map, '-c', codec, '-f', format, 'source.raw');
+        run('-i', 'output.mp4', '-map', map, '-c', codec, '-f', format, 'output.raw');
+        assert.deepEqual(core.FS.readFile('output.raw'), core.FS.readFile('source.raw'), `${map} changed during remuxing`);
+      }
+    }
+    core.FS.writeFile('input.mp4', new TextEncoder().encode('not a video'));
+    logs.length = 0;
+    core.exec('-y', ...buildDirectMp4RemuxArgs());
+    assert.notEqual(core.ret, 0);
+    assert.match(logs.join('\n'), /invalid|moov|error/i);
+    core.reset();
   } finally {
     if (previousSelf) Object.defineProperty(globalThis, 'self', previousSelf);
     else Reflect.deleteProperty(globalThis, 'self');

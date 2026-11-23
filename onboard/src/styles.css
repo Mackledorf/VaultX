@@ -200,6 +200,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
 .source-url-form input[type="url"]::placeholder { color: var(--muted); }
 .source-url-form .tool-button { justify-content: center; }
 .source-url-progress { color: var(--muted); font-size: 10px; overflow-wrap: anywhere; }
+.remux-notice { margin: 0; color: var(--muted); font-size: var(--type-control); line-height: 1.5; overflow-wrap: anywhere; }
+.mobile-remux-notice { display: none; }
 .crop-presets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
 .crop-section { row-gap: var(--space-2); }
 .crop-actions { display: grid; grid-template-columns: minmax(0, 1fr) 40px; gap: var(--space-2); }
@@ -227,6 +229,9 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
 .dropzone strong { color: var(--text-control); font-size: var(--type-control); font-weight: var(--weight-medium); }
 .dropzone > span { color: var(--faint); font-size: var(--type-control); line-height: 1.2; }
 .dropzone > span button { border: 0; color: var(--accent); background: transparent; padding: 0; font-size: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.dropzone > button { min-height: 40px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); color: var(--text-control); background: #2a2d2f; padding: 0 var(--space-3); font-size: var(--type-control); }
+.dropzone > button:hover { border-color: var(--accent); }
+.dropzone > span[role="status"] { max-width: min(460px, 80vw); overflow-wrap: anywhere; text-align: center; line-height: 1.5; }
 .remote-import-progress { width: min(280px, 70vw); height: 3px; overflow: hidden; border-radius: 5px; background: #424649; }
 .remote-import-progress span { display: block; height: 100%; background: var(--accent); transition: width 120ms ease; }
 .remote-import-progress.indeterminate span { width: 35%; animation: remote-import-progress 1.2s ease-in-out infinite alternate; }
@@ -458,8 +463,10 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
 }
 @media (max-width: 900px) {
   .editor-main { grid-template-rows: minmax(0, 1fr) clamp(156px, 20vh, 168px); }
-  .dropzone > .desktop-dropzone-label, .dropzone > span:not(.mobile-dropzone-label) { display: none; }
+  .dropzone > .desktop-dropzone-label, .dropzone > .desktop-dropzone-alt { display: none; }
   .dropzone > .mobile-dropzone-label { display: block; color: var(--text-control); font-size: var(--type-control); }
+  .mobile-remux-notice { position: absolute; z-index: 4; top: var(--space-2); left: var(--space-2); display: grid; max-width: calc(100% - 2 * var(--space-2)); max-height: 40%; gap: var(--space-1); overflow: auto; border-radius: var(--radius-control); color: var(--text-control); background: rgba(32,34,36,.96); padding: var(--space-2); font-size: var(--type-control); line-height: 1.4; overflow-wrap: anywhere; }
+  .mobile-remux-notice button { justify-self: start; min-height: 40px; border: 0; color: var(--accent); background: transparent; padding: 0; font-size: inherit; }
 }
 @media (max-height: 700px) and (min-width: 901px) {
   .editor-main { grid-template-rows: minmax(0, 1fr) 144px; }

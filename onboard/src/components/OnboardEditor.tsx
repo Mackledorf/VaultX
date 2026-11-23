@@ -8,8 +8,8 @@ import { createLivePreview } from '../lib/livePreview';
 import { getPlaybackTransition } from '../lib/playback';
 import { buildPreviewTransferTable, getAdjustmentRange, getColorTransform, getEditedDuration, getExportDimensions, isTimeInSegments, preflightExport, validateSourceDimensions } from '../lib/recipe';
 import { fetchRemoteMp4, formatByteCount, parseRemoteMp4Url, type RemoteSourceProgress } from '../lib/remoteSource';
-import { fetchExtensionMp4, fetchSharedPost, isSharedPostUrl, type ImportedStream } from '../lib/sharedSource';
-import { convertGifToMp4, remuxStreamToMp4 } from '../lib/sourcePreparation';
+import { fetchExtensionMp4, fetchSharedPost, isSharedPostUrl, type ImportedRemux, type ImportedStream } from '../lib/sharedSource';
+import { convertGifToMp4, remuxDirectMp4, remuxStreamToMp4 } from '../lib/sourcePreparation';
 import { stitchVideos } from '../lib/stitch';
 import { addTimelineClip, zoomTimeline } from '../lib/timeline';
 import { isGifFile, isSupportedVideoFile } from '../lib/videoSource';
@@ -60,7 +60,7 @@ const ADJUSTMENT_ICONS = {
 type CropRect = VideoEditRecipe['crop'];
 type VideoSegment = VideoEditRecipe['segments'][number];
 type CropBaseline = { standardSegments: VideoSegment[]; reductionSegments: VideoSegment[]; fallbackCrop: CropRect };
-type RemoteSourceProgressState = RemoteSourceProgress & { fileName: string };
+type RemoteSourceProgressState = RemoteSourceProgress & { fileName: string; phase?: 'remuxing' };
 type EditorSnapshot = {
   standardSegments: VideoSegment[];
   reductionSegments: VideoSegment[];
@@ -216,6 +216,8 @@ export function OnboardEditor() {
   const [deletingSavedLookId, setDeletingSavedLookId] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [remoteSourceProgress, setRemoteSourceProgress] = useState<RemoteSourceProgressState | null>(null);
+  const [remuxNotice, setRemuxNotice] = useState('');
+  const [remuxDownload, setRemuxDownload] = useState<File | null>(null);
   const [remoteSourceHandoff] = useState(() => {
     const params = new URLSearchParams(window.location.hash.slice(1));
     return { source: params.get('source'), token: params.get('import') };
@@ -589,6 +591,8 @@ export function OnboardEditor() {
     remoteImportController.current?.abort();
     remoteImportController.current = null;
     setRemoteSourceProgress(null);
+    setRemuxDownload(null);
+    setRemuxNotice('');
     importLocalSources(files);
   }
 
@@ -873,6 +877,8 @@ export function OnboardEditor() {
     remoteImportController.current?.abort();
     const controller = new AbortController();
     remoteImportController.current = controller;
+    setRemuxDownload(null);
+    setRemuxNotice('');
     const pathName = sourceUrl?.pathname.split('/').filter(Boolean).at(-1) || 'video.mp4';
     setError('');
     setRemoteSourceProgress({ fileName: pathName, loaded: 0, total: null });
@@ -882,7 +888,7 @@ export function OnboardEditor() {
         setRemoteSourceProgress({ ...progress, fileName: pathName });
       }
     };
-    let importPromise: Promise<File | ImportedStream>;
+    let importPromise: Promise<File | ImportedStream | ImportedRemux>;
     if (token) {
       importPromise = fetchExtensionMp4(token, onProgress, controller.signal);
     } else if (sourceUrl) {
@@ -895,18 +901,37 @@ export function OnboardEditor() {
     void importPromise
       .then(async (source) => {
         if (source instanceof File) return source;
+        if (source.kind === 'remux') {
+          if (remoteImportController.current === controller) {
+            setRemoteSourceProgress({ fileName: source.file.name, loaded: 0, total: null, phase: 'remuxing' });
+          }
+          const result = await remuxDirectMp4(source.file, controller.signal);
+          return { ...result, action: source.action };
+        }
         if (remoteImportController.current === controller) {
           setRemoteSourceProgress((current) => current ? { ...current, fileName: 'stream (preparing locally)' } : current);
         }
         return remuxStreamToMp4(source, controller.signal);
       })
-      .then((sourceFile) => {
+      .then((source) => {
         if (remoteImportController.current !== controller) return;
-        remoteImportController.current = null;
         setRemoteSourceProgress(null);
         setRemoteSourceUrl('');
         setShowRemoteSourceInput(false);
-        loadVideo(sourceFile);
+        if (source instanceof File) {
+          loadVideo(source);
+          remoteImportController.current = null;
+          return;
+        }
+        const warning = source.warnings.length ? ` FFmpeg warnings: ${source.warnings.join(' | ')}` : '';
+        setRemuxNotice(`Remuxed without re-encoding. Check the output; remuxing does not verify completeness or decrypt protected media.${warning}`);
+        if (source.action === 'download') {
+          setRemuxDownload(source.file);
+          downloadExport(source.file, source.file.name);
+        } else {
+          loadVideo(source.file);
+        }
+        remoteImportController.current = null;
       })
       .catch((sourceError: unknown) => {
         if (remoteImportController.current !== controller || (sourceError instanceof DOMException && sourceError.name === 'AbortError')) return;
@@ -1018,6 +1043,8 @@ export function OnboardEditor() {
     remoteImportController.current?.abort();
     remoteImportController.current = null;
     setRemoteSourceProgress(null);
+    setRemuxDownload(null);
+    setRemuxNotice('');
     importLocalSources(Array.from(event.dataTransfer.files));
   }
 
@@ -2331,21 +2358,20 @@ export function OnboardEditor() {
                 <button className="tool-button" type="submit" disabled={remoteSourceProgress !== null}>
                   {remoteSourceProgress ? 'Loading…' : 'Load URL'}
                 </button>
-                {remoteSourceProgress && (
-                  <>
-                    <span className="source-url-progress" role="status">
-                      Loading {remoteSourceProgress.fileName} · {formatByteCount(remoteSourceProgress.loaded)}
-                      {remoteSourceProgress.total ? ` of ${formatByteCount(remoteSourceProgress.total)}` : ''}
-                    </span>
-                    <button className="tool-button" type="button" onClick={() => {
-                      remoteImportController.current?.abort();
-                      remoteImportController.current = null;
-                      setRemoteSourceProgress(null);
-                    }}>Cancel</button>
-                  </>
-                )}
               </form>
             )}
+            {file && remoteSourceProgress && (
+              <div className="source-url-progress" role="status">
+                {remoteSourceProgress.phase === 'remuxing' ? 'Remuxing' : 'Loading'} {remoteSourceProgress.fileName}
+                {!remoteSourceProgress.phase && ` · ${formatByteCount(remoteSourceProgress.loaded)}${remoteSourceProgress.total ? ` of ${formatByteCount(remoteSourceProgress.total)}` : ''}`}
+                <button className="tool-button" type="button" onClick={() => {
+                  remoteImportController.current?.abort();
+                  remoteImportController.current = null;
+                  setRemoteSourceProgress(null);
+                }}>Cancel</button>
+              </div>
+            )}
+            {file && remuxNotice && <p className="remux-notice" role="status">{remuxNotice}</p>}
           </section>
         </aside>
 
@@ -2380,7 +2406,7 @@ export function OnboardEditor() {
               <div className="dropzone">
                 {remoteSourceProgress ? (
                   <>
-                    <strong>Loading {remoteSourceProgress.fileName}</strong>
+                    <strong role="status" aria-live="polite">{remoteSourceProgress.phase === 'remuxing' ? 'Remuxing' : 'Loading'} {remoteSourceProgress.fileName}</strong>
                     <div
                       className={remoteSourceProgress.total ? 'remote-import-progress' : 'remote-import-progress indeterminate'}
                       role="progressbar"
@@ -2397,10 +2423,24 @@ export function OnboardEditor() {
                           : undefined,
                       }} />
                     </div>
-                    <span aria-live="polite">
+                    {!remoteSourceProgress.phase && <span aria-live="polite">
                       {formatByteCount(remoteSourceProgress.loaded)}
                       {remoteSourceProgress.total ? ` of ${formatByteCount(remoteSourceProgress.total)}` : ' loaded'}
-                    </span>
+                    </span>}
+                    <button type="button" onClick={() => {
+                      remoteImportController.current?.abort();
+                      remoteImportController.current = null;
+                      setRemoteSourceProgress(null);
+                    }}>Cancel</button>
+                  </>
+                ) : remuxDownload ? (
+                  <>
+                    <strong>Remuxed MP4 ready</strong>
+                    <span>Download requested. If it did not start, use the button below.</span>
+                    <span role="status">{remuxNotice}</span>
+                    <button type="button" onClick={() => downloadExport(remuxDownload, remuxDownload.name)}>
+                      Download remuxed MP4
+                    </button>
                   </>
                 ) : gifImportProgress ? (
                   <>
@@ -2420,7 +2460,7 @@ export function OnboardEditor() {
                 ) : (
                   <>
                     <strong className="desktop-dropzone-label">Drop a video or images to begin</strong>
-                    <span>or <button type="button" onClick={() => fileInput.current?.click()}>browse files</button></span>
+                    <span className="desktop-dropzone-alt">or <button type="button" onClick={() => fileInput.current?.click()}>browse files</button></span>
                     <span className="mobile-dropzone-label">
                       <button type="button" onClick={() => fileInput.current?.click()}>browse files</button> to begin
                     </span>
@@ -2489,6 +2529,12 @@ export function OnboardEditor() {
                 {file && previewStatus && <div className="preview-status" role="status">{previewStatus}</div>}
               </div>
               </>
+            )}
+            {file && remuxNotice && (
+              <div className="mobile-remux-notice" role="status">
+                <span>{remuxNotice}</span>
+                <button type="button" onClick={() => setRemuxNotice('')}>Dismiss</button>
+              </div>
             )}
           </div>
           {isStitching && (

@@ -1,6 +1,7 @@
 import type { RemoteSourceProgress } from './remoteSource';
 
 export type ImportedStream = { kind: 'hls'; name: string; video: File; audio: File | null };
+export type ImportedRemux = { kind: 'remux'; file: File; action: 'open' | 'download' };
 
 const SHARED_HOSTS = new Set([
   'x.com', 'www.x.com', 'twitter.com', 'www.twitter.com', 'mobile.twitter.com',
@@ -15,7 +16,7 @@ export function fetchSharedPost(
   url: URL,
   onProgress: (progress: RemoteSourceProgress) => void,
   signal: AbortSignal,
-): Promise<File | ImportedStream> {
+): Promise<File | ImportedStream | ImportedRemux> {
   return fetchFromExtension({ type: 'start', url: url.href }, onProgress, signal);
 }
 
@@ -23,7 +24,7 @@ export function fetchExtensionMp4(
   token: string,
   onProgress: (progress: RemoteSourceProgress) => void,
   signal: AbortSignal,
-): Promise<File | ImportedStream> {
+): Promise<File | ImportedStream | ImportedRemux> {
   return fetchFromExtension({ type: 'start-direct', token }, onProgress, signal);
 }
 
@@ -31,7 +32,7 @@ function fetchFromExtension(
   request: { type: 'start'; url: string } | { type: 'start-direct'; token: string },
   onProgress: (progress: RemoteSourceProgress) => void,
   signal: AbortSignal,
-): Promise<File | ImportedStream> {
+): Promise<File | ImportedStream | ImportedRemux> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) {
       reject(new DOMException('Import cancelled.', 'AbortError'));
@@ -40,6 +41,7 @@ function fetchFromExtension(
     let channel: MessageChannel | null = null;
     let chunks: ArrayBuffer[] = [];
     let stream = false;
+    let remuxAction: 'open' | 'download' | null = null;
     let activeTrack: 'video' | 'audio' | null = null;
     const tracks: { video: File | null; audio: File | null } = { video: null, audio: null };
     let fileName = '';
@@ -93,6 +95,12 @@ function fetchFromExtension(
           } else if (message.type === 'start' && 'name' in message && typeof message.name === 'string') {
             fileName = message.name;
             stream = 'format' in message && message.format === 'hls';
+            if ('remuxAction' in message) {
+              if (stream || request.type !== 'start-direct' || (message.remuxAction !== 'open' && message.remuxAction !== 'download')) {
+                throw new Error('[IMPORT_BRIDGE] Invalid remux request.');
+              }
+              remuxAction = message.remuxAction;
+            }
             total = 'total' in message && typeof message.total === 'number' && message.total > 0 ? message.total : null;
             onProgress({ loaded, total });
           } else if (message.type === 'track-start' && stream && !activeTrack && 'track' in message
@@ -117,7 +125,10 @@ function fetchFromExtension(
             finished = true;
             cleanup();
             if (stream && tracks.video) resolve({ kind: 'hls', name: fileName, video: tracks.video, audio: tracks.audio });
-            else resolve(new File(chunks, fileName, { type: 'video/mp4' }));
+            else {
+              const file = new File(chunks, fileName, { type: 'video/mp4' });
+              resolve(remuxAction ? { kind: 'remux', file, action: remuxAction } : file);
+            }
           } else if (message.type === 'error') {
             fail(new Error('message' in message && typeof message.message === 'string' ? message.message : 'Could not import this post.'));
           } else if (message.type !== 'ready') {

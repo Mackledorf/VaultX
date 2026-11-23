@@ -35,9 +35,13 @@ async function claimSelectedUrl(token) {
     const stored = await chrome.storage.session.get(key);
     await chrome.storage.session.remove(key);
     const selected = stored[key];
-    const kind = typeof selected === 'string' ? 'mp4' : selected?.kind === 'hls' ? 'hls' : null;
-    if (!kind || (kind === 'hls' && typeof selected.url !== 'string')) throw new Error('[IMPORT_HANDOFF] This import has expired. Select the source again.');
-    const url = new URL(kind === 'mp4' ? selected : selected.url);
+    const kind = typeof selected === 'string' ? 'mp4' : ['mp4', 'hls'].includes(selected?.kind) ? selected.kind : null;
+    if (!kind || (typeof selected !== 'string' && typeof selected.url !== 'string')) throw new Error('[IMPORT_HANDOFF] This import has expired. Select the source again.');
+    if (kind === 'mp4' && typeof selected !== 'string'
+        && (selected.remux !== true || !['open', 'download'].includes(selected.action))) {
+      throw new Error('[IMPORT_HANDOFF] Invalid remux request. Select the source again.');
+    }
+    const url = new URL(typeof selected === 'string' ? selected : selected.url);
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
       throw new Error('[IMPORT_URL] Only HTTP(S) URLs without credentials are supported.');
     }
@@ -47,7 +51,7 @@ async function claimSelectedUrl(token) {
     if (kind === 'hls' && (url.protocol !== 'https:' || url.hostname !== 'video.twimg.com' || url.port)) {
       throw new Error('[HLS_URL] This stream is not on the permitted media host.');
     }
-    return { url, kind };
+    return { url, kind, action: typeof selected === 'string' ? null : selected.kind === 'mp4' ? selected.action : null };
   } finally {
     claimedTokens.delete(token);
   }
@@ -121,7 +125,7 @@ chrome.runtime.onConnect.addListener((port) => {
       }
       name = name.replace(/[\\/:*?"<>|]+/g, '-').replace(/^\.+$/, '').trim();
       if (!name.toLowerCase().endsWith('.mp4')) name = 'onboard-video.mp4';
-      await transferResponse(response, name);
+      await transferResponse(response, name, selected.action);
     } catch (error) {
       if (!controller.signal.aborted) {
         const message = error instanceof Error ? error.message : 'Could not import this video.';
@@ -149,13 +153,16 @@ chrome.runtime.onConnect.addListener((port) => {
     }
   }
 
-  async function transferResponse(response, name) {
+  async function transferResponse(response, name, action = null) {
     if (!response.body) throw new Error('[IMPORT_BODY] The video response did not contain a readable file.');
     const length = Number(response.headers.get('content-length'));
-    port.postMessage({ type: 'start', total: Number.isFinite(length) && length > 0 ? length : null, name });
+    port.postMessage({ type: 'start', total: Number.isFinite(length) && length > 0 ? length : null, name, ...(action ? { remuxAction: action } : {}) });
     const loaded = await transferBody(response);
     if (controller.signal.aborted) return;
     if (!loaded) throw new Error('[IMPORT_EMPTY] The video source returned an empty file.');
+    if (action && Number.isSafeInteger(length) && length > 0 && !response.headers.get('content-encoding') && loaded !== length) {
+      throw new Error('[IMPORT_INCOMPLETE] The source response ended before all advertised bytes arrived.');
+    }
     port.postMessage({ type: 'done' });
   }
 

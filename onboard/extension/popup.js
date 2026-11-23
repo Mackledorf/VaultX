@@ -80,6 +80,33 @@ function renderCandidates(candidates) {
     host.textContent = candidate.host;
     metadata.append(host);
 
+    const isDirect = !['shared-post', 'hls'].includes(candidate.kind);
+    const remux = document.createElement('input');
+    remux.type = 'checkbox';
+    const remuxLabel = document.createElement('label');
+    remuxLabel.className = 'candidate-remux';
+    const remuxText = document.createElement('span');
+    remuxText.textContent = 'Remux before opening or downloading';
+    remuxLabel.append(remux, remuxText);
+
+    async function openSelected(action) {
+      const token = crypto.randomUUID();
+      const key = `import:${token}`;
+      try {
+        const selected = candidate.kind === 'hls'
+          ? { kind: 'hls', url: candidate.url }
+          : remux.checked ? { kind: 'mp4', url: candidate.url, remux: true, action } : candidate.url;
+        await chrome.storage.session.set({ [key]: selected });
+        const target = new URL(ONBOARD_URL);
+        target.hash = new URLSearchParams({ import: token }).toString();
+        await chrome.tabs.create({ url: target.href });
+        setStatus(remux.checked ? 'Opening Onboard to remux the selected source…' : 'Opening the selected source in Onboard…');
+      } catch (error) {
+        await chrome.storage.session.remove(key).catch((cleanupError) => console.error('[IMPORT_CLEANUP]', cleanupError));
+        setStatus(`[IMPORT_OPEN] Could not open Onboard: ${error instanceof Error ? error.message : String(error)}`, 'error');
+      }
+    }
+
     const openButton = document.createElement('button');
     openButton.className = 'open-button';
     openButton.type = 'button';
@@ -96,18 +123,7 @@ function renderCandidates(candidates) {
         }
         return;
       }
-      const token = crypto.randomUUID();
-      const key = `import:${token}`;
-      try {
-        await chrome.storage.session.set({ [key]: candidate.kind === 'hls' ? { kind: 'hls', url: candidate.url } : candidate.url });
-        const target = new URL(ONBOARD_URL);
-        target.hash = new URLSearchParams({ import: token }).toString();
-        await chrome.tabs.create({ url: target.href });
-        setStatus('Opening the selected source in Onboard…');
-      } catch (error) {
-        await chrome.storage.session.remove(key).catch((cleanupError) => console.error('[IMPORT_CLEANUP]', cleanupError));
-        setStatus(`[IMPORT_OPEN] Could not open Onboard: ${error instanceof Error ? error.message : String(error)}`, 'error');
-      }
+      await openSelected('open');
     });
 
     const downloadButton = document.createElement('button');
@@ -115,6 +131,10 @@ function renderCandidates(candidates) {
     downloadButton.type = 'button';
     downloadButton.textContent = 'Download MP4';
     downloadButton.addEventListener('click', async () => {
+      if (remux.checked) {
+        await openSelected('download');
+        return;
+      }
       try {
         const id = await chrome.downloads.download({ url: candidate.url, saveAs: true });
         currentDownloadId = id;
@@ -127,8 +147,10 @@ function renderCandidates(candidates) {
     const actions = document.createElement('div');
     actions.className = 'candidate-actions';
     actions.append(openButton);
-    if (!['shared-post', 'hls'].includes(candidate.kind)) actions.append(downloadButton);
-    item.append(heading, metadata, actions);
+    if (isDirect) actions.append(downloadButton);
+    item.append(heading, metadata);
+    if (isDirect) item.append(remuxLabel);
+    item.append(actions);
     candidateList.append(item);
   }
 }
