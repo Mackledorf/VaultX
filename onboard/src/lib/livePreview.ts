@@ -129,7 +129,7 @@ void main() {
 
 type Surface = { texture: WebGLTexture; framebuffer: WebGLFramebuffer };
 
-export function createLivePreview(canvas: HTMLCanvasElement) {
+export function createLivePreview(canvas: HTMLCanvasElement, maxDimension = 1280) {
   const gl = canvas.getContext('webgl', { alpha: false, preserveDrawingBuffer: true });
   if (!gl) throw new Error('WebGL is unavailable.');
 
@@ -195,6 +195,11 @@ export function createLivePreview(canvas: HTMLCanvasElement) {
 
   function resize(width: number, height: number) {
     if (surfaceWidth === width && surfaceHeight === height) return;
+    const textureLimit = gl!.getParameter(gl!.MAX_TEXTURE_SIZE) as number;
+    const viewportLimit = gl!.getParameter(gl!.MAX_VIEWPORT_DIMS) as Int32Array;
+    if (width > textureLimit || height > textureLimit || width > viewportLimit[0] || height > viewportLimit[1]) {
+      throw new Error('The frame exceeds this device’s graphics size limit.');
+    }
     canvas.width = width;
     canvas.height = height;
     surfaceWidth = width;
@@ -241,7 +246,7 @@ export function createLivePreview(canvas: HTMLCanvasElement) {
   function draw(video: HTMLVideoElement, adjustments: Record<string, number>) {
     if (gl!.isContextLost()) throw new Error('The preview graphics context was lost.');
     if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !video.videoWidth || !video.videoHeight) return false;
-    const scale = Math.min(1, 1280 / Math.max(video.videoWidth, video.videoHeight));
+    const scale = Math.min(1, maxDimension / Math.max(video.videoWidth, video.videoHeight));
     resize(Math.max(1, Math.round(video.videoWidth * scale)), Math.max(1, Math.round(video.videoHeight * scale)));
     gl!.activeTexture(gl!.TEXTURE0);
     gl!.bindTexture(gl!.TEXTURE_2D, videoTexture);
@@ -266,6 +271,7 @@ export function createLivePreview(canvas: HTMLCanvasElement) {
     if (clarity > 0) {
       sharpen(sharpness > 0 ? surfaces[2] : surfaces[0], null, 3, clarity, 1 / video.videoWidth, 1 / video.videoHeight);
     }
+    if (maxDimension === Infinity && gl!.getError() !== gl!.NO_ERROR) throw new Error('The graphics device could not render this frame.');
     return true;
   }
 

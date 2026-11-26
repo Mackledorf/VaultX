@@ -1,8 +1,9 @@
 import { type ChangeEvent, type CSSProperties, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent, useEffect, useRef, useState } from 'react';
-import { ArrowDownUp, ChevronDown, CircleDot, Combine, Contrast, Copy, Crop, Download, Droplets, Focus, Link2, List, ListRestart, Menu, Moon, Palette, Pause, Play, RefreshCw, RotateCw, ScanLine, Scissors, SlidersHorizontal, Sparkles, Sun, SunDim, SunMedium, Trash2, Upload, Video as VideoIcon, Waves, X } from 'lucide-react';
+import { ArrowDownUp, ChevronDown, CircleDot, Combine, Contrast, Copy, Crop, Download, Droplets, Focus, Link2, List, ListRestart, Menu, Moon, Palette, Pause, Play, RefreshCw, RotateCw, Save, ScanLine, Scissors, SlidersHorizontal, Sparkles, Sun, SunDim, SunMedium, Trash2, Upload, Video as VideoIcon, Waves, X } from 'lucide-react';
 import { fitCropToRatio, resizeCrop, type CropHandle } from '../lib/crop';
 import { exportMp4 as exportMp4Locally } from '../lib/editor';
 import { exportFileName } from '../lib/exportName';
+import { createCroppedFrame } from '../lib/frameImage';
 import { isStillImage, prepareImageSequence } from '../lib/imageSequence';
 import { createLivePreview } from '../lib/livePreview';
 import { getPlaybackTransition } from '../lib/playback';
@@ -1914,6 +1915,46 @@ export function OnboardEditor() {
     }
   }
 
+  function saveVideoFrame() {
+    const video = videoRef.current;
+    if (!video || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || video.seeking) {
+      setError('Wait for the current video frame before saving it.');
+      return;
+    }
+
+    try {
+      let frame: HTMLCanvasElement;
+      if (previewMode === 'fallback') {
+        frame = createCroppedFrame(video, crop, rotation, `url(#${fallbackFilterId}) saturate(${getColorTransform(adjustments).saturation})`);
+      } else {
+        const source = document.createElement('canvas');
+        const renderer = createLivePreview(source, Infinity);
+        try {
+          if (!renderer.draw(video, adjustments)) throw new Error('The current video frame is not ready.');
+          frame = createCroppedFrame(source, crop, rotation);
+        } finally {
+          renderer.dispose();
+        }
+      }
+      const name = `${mediaName.replace(/\.[^.]+$/, '') || 'video'}-frame-${formatTimecode(video.currentTime).replace(/:/g, '-')}.png`;
+      frame.toBlob((blob) => {
+        if (!blob) {
+          setError('Could not encode the video frame as a PNG image.');
+          return;
+        }
+        try {
+          downloadExport(blob, name);
+        } catch (downloadError) {
+          setError(downloadError instanceof Error ? `Could not download the frame: ${downloadError.message}` : 'Could not download the frame.');
+        }
+      }, 'image/png');
+      setError('');
+      setShowCutTooltip(false);
+    } catch (frameError) {
+      setError(frameError instanceof Error ? `Could not save this frame: ${frameError.message}` : 'Could not save this frame.');
+    }
+  }
+
   function applySavedLook(look: SavedLook) {
     recordEdit();
     setAdjustments({ ...look.adjustments });
@@ -2877,24 +2918,23 @@ export function OnboardEditor() {
             />
           )}
           {showCutTooltip && duration > 0 && !playheadHiddenAfterTrim && currentTime >= visibleStart && currentTime <= visibleEnd && (
-            <button
-              className="timeline-cut-tooltip"
-              type="button"
-              aria-label={`Cut at ${formatTime(currentTime)}`}
-              title="Cut at this frame"
-              disabled={!canCutAtTime(currentTime)}
-              style={{ left: `${((currentTime - visibleStart) / timelineSpan) * 100}%` }}
+            <div
+              className="timeline-frame-actions"
+              style={{ left: `clamp(44px, ${((currentTime - visibleStart) / timelineSpan) * 100}%, calc(100% - 44px))` }}
               onPointerDown={(event) => {
                 event.preventDefault();
                 event.stopPropagation();
               }}
-              onClick={(event) => {
-                event.stopPropagation();
-                cutAtTime(currentTime);
-              }}
+              onClick={(event) => event.stopPropagation()}
+              onDoubleClick={(event) => event.stopPropagation()}
             >
-              <Scissors size={14} />
-            </button>
+              <button type="button" aria-label={`Cut at ${formatTime(currentTime)}`} title="Cut at this frame" disabled={!canCutAtTime(currentTime)} onClick={() => cutAtTime(currentTime)}>
+                <Scissors size={14} aria-hidden="true" />
+              </button>
+              <button type="button" aria-label={`Save frame at ${formatTime(currentTime)}`} title="Save frame as PNG" onClick={saveVideoFrame}>
+                <Save size={14} aria-hidden="true" />
+              </button>
+            </div>
           )}
         </div>
       </section>
@@ -3041,27 +3081,7 @@ function createSavedLookThumbnail(
   rotation: VideoEditRecipe['rotation'],
   filter?: string,
 ) {
-  const width = source instanceof HTMLVideoElement ? source.videoWidth : source.width;
-  const height = source instanceof HTMLVideoElement ? source.videoHeight : source.height;
-  const oriented = document.createElement('canvas');
-  oriented.width = rotation % 180 ? height : width;
-  oriented.height = rotation % 180 ? width : height;
-  const context = oriented.getContext('2d');
-  if (!context) throw new Error('The browser could not create an image preview.');
-  context.filter = filter ?? 'none';
-  context.translate(oriented.width / 2, oriented.height / 2);
-  context.rotate((rotation * Math.PI) / 180);
-  context.drawImage(source, -width / 2, -height / 2);
-  const cropWidth = Math.max(1, Math.round(crop.width * oriented.width));
-  const cropHeight = Math.max(1, Math.round(crop.height * oriented.height));
-  const thumbnailScale = Math.min(1, 320 / cropWidth, 180 / cropHeight);
-  const thumbnail = document.createElement('canvas');
-  thumbnail.width = Math.max(1, Math.round(cropWidth * thumbnailScale));
-  thumbnail.height = Math.max(1, Math.round(cropHeight * thumbnailScale));
-  const thumbnailContext = thumbnail.getContext('2d');
-  if (!thumbnailContext) throw new Error('The browser could not create an image preview.');
-  thumbnailContext.imageSmoothingQuality = 'high';
-  thumbnailContext.drawImage(oriented, crop.x * oriented.width, crop.y * oriented.height, cropWidth, cropHeight, 0, 0, thumbnail.width, thumbnail.height);
+  const thumbnail = createCroppedFrame(source, crop, rotation, filter, 320, 180);
   return thumbnail.toDataURL('image/jpeg', 0.82);
 }
 

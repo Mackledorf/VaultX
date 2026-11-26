@@ -2,6 +2,13 @@
 
 This log records product and interface iterations so prior decisions can be understood and individual changes can be reviewed or restored without undoing unrelated work. For older milestones, exact dates were not recorded.
 
+## 2026-11-26
+
+### Saved edited video frames
+
+- Add a PNG download beside the playhead's cut action, applying the current frame's adjustments, rotation, and section crop without encoding the full video.
+- Rationale: let users save individual edited frames while preserving the local, ephemeral workflow.
+
 ## 2026-11-23
 
 ### Higher-quality MP4 exports
