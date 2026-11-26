@@ -1923,15 +1923,17 @@ export function OnboardEditor() {
     }
 
     try {
+      const frameSegment = segments.find((segment) => isTimeInSegments(video.currentTime, [segment]));
+      const frameCrop = frameSegment?.crop ?? (frameSegment ? fallbackCrop : crop);
       let frame: HTMLCanvasElement;
       if (previewMode === 'fallback') {
-        frame = createCroppedFrame(video, crop, rotation, `url(#${fallbackFilterId}) saturate(${getColorTransform(adjustments).saturation})`);
+        frame = createCroppedFrame(video, frameCrop, rotation, `url(#${fallbackFilterId}) saturate(${getColorTransform(adjustments).saturation})`);
       } else {
         const source = document.createElement('canvas');
         const renderer = createLivePreview(source, Infinity);
         try {
           if (!renderer.draw(video, adjustments)) throw new Error('The current video frame is not ready.');
-          frame = createCroppedFrame(source, crop, rotation);
+          frame = createCroppedFrame(source, frameCrop, rotation);
         } finally {
           renderer.dispose();
         }
@@ -2025,6 +2027,7 @@ export function OnboardEditor() {
     .filter((time) => time > 0 && time < duration);
   const playheadSegmentIndex = segments.findIndex((segment) => isTimeInSegments(currentTime, [segment]));
   const activeTimelineSegmentIndex = playheadSegmentIndex >= 0 ? playheadSegmentIndex : selectedSegmentIndex;
+  const showFrameActions = showCutTooltip && duration > 0 && !playheadHiddenAfterTrim && currentTime >= visibleStart && currentTime <= visibleEnd;
   if (duration > 0) {
     let keptThrough = 0;
     for (const segment of segments) {
@@ -2780,7 +2783,7 @@ export function OnboardEditor() {
           </section>
         </aside>
 
-      <section id="mobile-panel-timeline" className={`timeline-editor${reductionMode ? ' reduction-mode' : ''}`} aria-label="Video editing timeline">
+      <section id="mobile-panel-timeline" className={`timeline-editor${reductionMode ? ' reduction-mode' : ''}${file ? ' has-frame-actions' : ''}`} aria-label="Video editing timeline">
         <div className="timeline-toolbar">
           <div className="timeline-title">
             <strong>Timeline</strong>
@@ -2806,6 +2809,9 @@ export function OnboardEditor() {
             {playing ? <Pause size={17} /> : <Play size={17} />}
           </button>
           <div className="timeline-tools">
+            <button className="timeline-tool" type="button" aria-label="Save frame" title="Save frame as PNG" disabled={!file} onClick={saveVideoFrame}>
+              <Save className="timeline-action-icon" size={16} aria-hidden="true" />
+            </button>
             <button className="timeline-tool" type="button" aria-label="Cut" title="Cut" disabled={!canCutAtTime(currentTime)} onClick={() => cutAtTime(currentTime)}>
               <Scissors className="timeline-action-icon" size={16} aria-hidden="true" />
             </button>
@@ -2917,7 +2923,7 @@ export function OnboardEditor() {
               style={{ left: `${((currentTime - visibleStart) / timelineSpan) * 100}%` }}
             />
           )}
-          {showCutTooltip && duration > 0 && !playheadHiddenAfterTrim && currentTime >= visibleStart && currentTime <= visibleEnd && (
+          {showFrameActions && (
             <div
               className="timeline-frame-actions"
               style={{ left: `clamp(44px, ${((currentTime - visibleStart) / timelineSpan) * 100}%, calc(100% - 44px))` }}

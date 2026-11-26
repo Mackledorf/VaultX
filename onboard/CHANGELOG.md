@@ -4,6 +4,11 @@ This log records product and interface iterations so prior decisions can be unde
 
 ## 2026-11-26
 
+### Updated timeline frame actions
+
+- Restore the cut and save actions above the playhead and add a save-frame button beside Cut in the timeline toolbar.
+- Rationale: keep the playhead visible and make frame saving directly accessible.
+
 ### Saved edited video frames
 
 - Add a PNG download beside the playhead's cut action, applying the current frame's adjustments, rotation, and section crop without encoding the full video.
