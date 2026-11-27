@@ -130,7 +130,7 @@ void main() {
 type Surface = { texture: WebGLTexture; framebuffer: WebGLFramebuffer };
 
 export function createLivePreview(canvas: HTMLCanvasElement, maxDimension = 1280) {
-  const gl = canvas.getContext('webgl', { alpha: false, preserveDrawingBuffer: true });
+  const gl = canvas.getContext('webgl', { alpha: false, preserveDrawingBuffer: maxDimension === Infinity });
   if (!gl) throw new Error('WebGL is unavailable.');
 
   function program(fragmentSource: string) {
@@ -166,6 +166,17 @@ export function createLivePreview(canvas: HTMLCanvasElement, maxDimension = 1280
   const colorProgram = program(COLOR_SHADER);
   const blurProgram = program(BLUR_SHADER);
   const sharpenProgram = program(SHARPEN_SHADER);
+  const positions = new Map([colorProgram, blurProgram, sharpenProgram].map((item) => [item, gl.getAttribLocation(item, 'position')]));
+  const uniformLocations = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
+  function uniform(selected: WebGLProgram, name: string) {
+    let locations = uniformLocations.get(selected);
+    if (!locations) {
+      locations = new Map();
+      uniformLocations.set(selected, locations);
+    }
+    if (!locations.has(name)) locations.set(name, gl!.getUniformLocation(selected, name));
+    return locations.get(name) ?? null;
+  }
   const buffer = gl.createBuffer();
   if (!buffer) throw new Error('Could not create the preview buffer.');
   gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
@@ -192,6 +203,8 @@ export function createLivePreview(canvas: HTMLCanvasElement, maxDimension = 1280
   const surfaces = [surface(), surface(), surface()];
   let surfaceWidth = 0;
   let surfaceHeight = 0;
+  let previousAdjustments: Record<string, number> | null = null;
+  let colorTransform: ReturnType<typeof getColorTransform>;
 
   function resize(width: number, height: number) {
     if (surfaceWidth === width && surfaceHeight === height) return;
@@ -220,26 +233,26 @@ export function createLivePreview(canvas: HTMLCanvasElement, maxDimension = 1280
     gl!.viewport(0, 0, surfaceWidth, surfaceHeight);
     gl!.useProgram(selected);
     gl!.bindBuffer(gl!.ARRAY_BUFFER, buffer);
-    const location = gl!.getAttribLocation(selected, 'position');
+    const location = positions.get(selected)!;
     gl!.enableVertexAttribArray(location);
     gl!.vertexAttribPointer(location, 2, gl!.FLOAT, false, 0, 0);
     gl!.activeTexture(gl!.TEXTURE0);
     gl!.bindTexture(gl!.TEXTURE_2D, input);
-    gl!.uniform1i(gl!.getUniformLocation(selected, 'image'), 0);
+    gl!.uniform1i(uniform(selected, 'image'), 0);
   }
 
   function sharpen(input: Surface, output: Surface | null, radius: number, amount: number, pixelX: number, pixelY: number) {
     prepare(blurProgram, surfaces[1], input.texture);
-    gl!.uniform2f(gl!.getUniformLocation(blurProgram, 'pixel'), pixelX, 0);
-    gl!.uniform1f(gl!.getUniformLocation(blurProgram, 'radius'), radius);
+    gl!.uniform2f(uniform(blurProgram, 'pixel'), pixelX, 0);
+    gl!.uniform1f(uniform(blurProgram, 'radius'), radius);
     gl!.drawArrays(gl!.TRIANGLE_STRIP, 0, 4);
     prepare(sharpenProgram, output, input.texture);
     gl!.activeTexture(gl!.TEXTURE1);
     gl!.bindTexture(gl!.TEXTURE_2D, surfaces[1].texture);
-    gl!.uniform1i(gl!.getUniformLocation(sharpenProgram, 'horizontalBlur'), 1);
-    gl!.uniform2f(gl!.getUniformLocation(sharpenProgram, 'pixel'), 0, pixelY);
-    gl!.uniform1f(gl!.getUniformLocation(sharpenProgram, 'radius'), radius);
-    gl!.uniform1f(gl!.getUniformLocation(sharpenProgram, 'amount'), amount);
+    gl!.uniform1i(uniform(sharpenProgram, 'horizontalBlur'), 1);
+    gl!.uniform2f(uniform(sharpenProgram, 'pixel'), 0, pixelY);
+    gl!.uniform1f(uniform(sharpenProgram, 'radius'), radius);
+    gl!.uniform1f(uniform(sharpenProgram, 'amount'), amount);
     gl!.drawArrays(gl!.TRIANGLE_STRIP, 0, 4);
   }
 
@@ -252,18 +265,22 @@ export function createLivePreview(canvas: HTMLCanvasElement, maxDimension = 1280
     gl!.bindTexture(gl!.TEXTURE_2D, videoTexture);
     gl!.pixelStorei(gl!.UNPACK_FLIP_Y_WEBGL, true);
     gl!.texImage2D(gl!.TEXTURE_2D, 0, gl!.RGBA, gl!.RGBA, gl!.UNSIGNED_BYTE, video);
-    const transform = getColorTransform(adjustments);
+    if (previousAdjustments !== adjustments) {
+      previousAdjustments = adjustments;
+      colorTransform = getColorTransform(adjustments);
+    }
+    const transform = colorTransform;
     const sharpness = Math.min(2, (adjustments.sharpness + adjustments.definition * 0.7) / 100);
     const clarity = adjustments.clarity / 100;
     const hasDetail = sharpness > 0 || clarity > 0;
     prepare(colorProgram, hasDetail ? surfaces[0] : null, videoTexture);
-    gl!.uniform2f(gl!.getUniformLocation(colorProgram, 'pixel'), 1 / video.videoWidth, 1 / video.videoHeight);
-    gl!.uniform1f(gl!.getUniformLocation(colorProgram, 'brightness'), transform.brightness);
-    gl!.uniform1f(gl!.getUniformLocation(colorProgram, 'contrast'), transform.contrast);
-    gl!.uniform1f(gl!.getUniformLocation(colorProgram, 'inverseGamma'), 1 / transform.gamma);
-    gl!.uniform3f(gl!.getUniformLocation(colorProgram, 'curve'), transform.curvePoints[1][1], transform.curvePoints[2][1], transform.curvePoints[3][1]);
-    gl!.uniform1f(gl!.getUniformLocation(colorProgram, 'saturation'), transform.saturation);
-    gl!.uniform1f(gl!.getUniformLocation(colorProgram, 'denoise'), adjustments.denoise / 500);
+    gl!.uniform2f(uniform(colorProgram, 'pixel'), 1 / video.videoWidth, 1 / video.videoHeight);
+    gl!.uniform1f(uniform(colorProgram, 'brightness'), transform.brightness);
+    gl!.uniform1f(uniform(colorProgram, 'contrast'), transform.contrast);
+    gl!.uniform1f(uniform(colorProgram, 'inverseGamma'), 1 / transform.gamma);
+    gl!.uniform3f(uniform(colorProgram, 'curve'), transform.curvePoints[1][1], transform.curvePoints[2][1], transform.curvePoints[3][1]);
+    gl!.uniform1f(uniform(colorProgram, 'saturation'), transform.saturation);
+    gl!.uniform1f(uniform(colorProgram, 'denoise'), adjustments.denoise / 500);
     gl!.drawArrays(gl!.TRIANGLE_STRIP, 0, 4);
     if (sharpness > 0) {
       sharpen(surfaces[0], clarity > 0 ? surfaces[2] : null, 2, sharpness, 1 / video.videoWidth, 1 / video.videoHeight);

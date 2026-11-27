@@ -6,8 +6,8 @@ import { exportFileName } from '../lib/exportName';
 import { createCroppedFrame } from '../lib/frameImage';
 import { isStillImage, prepareImageSequence } from '../lib/imageSequence';
 import { createLivePreview } from '../lib/livePreview';
-import { getPlaybackTransition } from '../lib/playback';
-import { buildPreviewTransferTable, getAdjustmentRange, getColorTransform, getEditedDuration, getExportDimensions, isTimeInSegments, preflightExport, validateSourceDimensions } from '../lib/recipe';
+import { getArrowScrubTime, getPlaybackTransition, shouldSeekScrubFrame } from '../lib/playback';
+import { buildPreviewTransferTable, getAdjustmentRange, getColorTransform, getEditedDuration, getExportDimensions, isTimeInSegments, PLAYBACK_RATE_MAX, PLAYBACK_RATE_MIN, preflightExport, validateSourceDimensions } from '../lib/recipe';
 import { fetchRemoteMp4, formatByteCount, parseRemoteMp4Url, type RemoteSourceProgress } from '../lib/remoteSource';
 import { fetchExtensionMp4, fetchSharedPost, isSharedPostUrl, type ImportedRemux, type ImportedStream } from '../lib/sharedSource';
 import { convertGifToMp4, remuxDirectMp4, remuxStreamToMp4 } from '../lib/sourcePreparation';
@@ -18,10 +18,8 @@ import type { VideoEditRecipe } from '../types';
 
 const DEFAULT_FRAME_DURATION = 1 / 30;
 const ARROW_SCRUB_HOLD_DELAY_MS = 1000;
-const PLAYBACK_RATE_MIN = 0.5;
-const PLAYBACK_RATE_MAX = 2;
 const PLAYBACK_RATE_STEP = 0.1;
-const PLAYBACK_RATE_TICKS = Array.from({ length: 16 }, (_, index) => Number((PLAYBACK_RATE_MIN + index * PLAYBACK_RATE_STEP).toFixed(1)));
+const PLAYBACK_RATE_TICKS = Array.from({ length: Math.round((PLAYBACK_RATE_MAX - PLAYBACK_RATE_MIN) / PLAYBACK_RATE_STEP) + 1 }, (_, index) => Number((PLAYBACK_RATE_MIN + index * PLAYBACK_RATE_STEP).toFixed(1)));
 const ROTATIONS = [0, 90, 180, 270] as const;
 const CROP_PRESETS = [
   ['1:1', 1],
@@ -130,6 +128,7 @@ export function OnboardEditor() {
     direction: -1 | 1;
     frameId: number | null;
     holdTimeoutId: number | null;
+    finish: (() => void) | null;
   } | null>(null);
   const timelineSeekFrameRef = useRef<number | null>(null);
   const pendingTimelineSeekRef = useRef<{ time: number; isBoundaryPreview: boolean } | null>(null);
@@ -246,14 +245,18 @@ export function OnboardEditor() {
     let previousSegmentIndex = -1;
     let previousFrame: { mediaTime: number; presentedFrames: number } | null = null;
     const observeFrame: VideoFrameRequestCallback = (_now, metadata) => {
-      if (previousFrame) {
-        const presentedFrames = metadata.presentedFrames - previousFrame.presentedFrames;
-        const duration = (metadata.mediaTime - previousFrame.mediaTime) / presentedFrames;
-        if (presentedFrames > 0 && duration >= 1 / 240 && duration <= 0.1) {
-          frameDurationRef.current = duration;
+      if (!video.paused && !video.seeking && !arrowScrubRef.current && !pendingPlaybackTransitionRef.current) {
+        if (previousFrame) {
+          const presentedFrames = metadata.presentedFrames - previousFrame.presentedFrames;
+          const duration = (metadata.mediaTime - previousFrame.mediaTime) / presentedFrames;
+          if (presentedFrames > 0 && duration >= 1 / 240 && duration <= 0.1) {
+            frameDurationRef.current = duration;
+          }
         }
+        previousFrame = { mediaTime: metadata.mediaTime, presentedFrames: metadata.presentedFrames };
+      } else {
+        previousFrame = null;
       }
-      previousFrame = { mediaTime: metadata.mediaTime, presentedFrames: metadata.presentedFrames };
       const currentIndex = segmentsRef.current.findIndex((segment) => metadata.mediaTime >= segment.startTime && metadata.mediaTime < segment.endTime);
       if (!video.paused && !playheadHiddenAfterTrimRef.current && currentIndex >= 0 && currentIndex !== previousSegmentIndex) {
         previousSegmentIndex = currentIndex;
@@ -314,6 +317,7 @@ export function OnboardEditor() {
     let frameId: number | null = null;
     let renderer: ReturnType<typeof createLivePreview> | null = null;
     let failed = false;
+    let gpuActive = false;
     setPreviewMode('loading');
     setPreviewStatus('');
     const fallback = (failure: unknown) => {
@@ -330,14 +334,20 @@ export function OnboardEditor() {
     const draw = () => {
       if (!active || failed || !renderer) return;
       try {
-        if (renderer.draw(video, adjustmentsRef.current)) setPreviewMode('gpu');
+        if (renderer.draw(video, adjustmentsRef.current) && !gpuActive) {
+          gpuActive = true;
+          setPreviewMode('gpu');
+        }
       } catch (failure) {
         fallback(failure);
       }
     };
     const observeFrame: VideoFrameRequestCallback = () => {
-      draw();
+      if (!video.paused) draw();
       if (active) frameId = video.requestVideoFrameCallback(observeFrame);
+    };
+    const drawPausedFrame = () => {
+      if (video.paused) draw();
     };
     const contextLost = (event: Event) => {
       event.preventDefault();
@@ -345,7 +355,8 @@ export function OnboardEditor() {
     };
     drawLivePreviewRef.current = draw;
     video.addEventListener('loadeddata', draw);
-    video.addEventListener('seeked', draw);
+    video.addEventListener('seeked', drawPausedFrame);
+    video.addEventListener('pause', drawPausedFrame);
     canvas.addEventListener('webglcontextlost', contextLost);
     frameId = video.requestVideoFrameCallback(observeFrame);
     draw();
@@ -354,7 +365,8 @@ export function OnboardEditor() {
       drawLivePreviewRef.current = () => {};
       if (frameId !== null) video.cancelVideoFrameCallback(frameId);
       video.removeEventListener('loadeddata', draw);
-      video.removeEventListener('seeked', draw);
+      video.removeEventListener('seeked', drawPausedFrame);
+      video.removeEventListener('pause', drawPausedFrame);
       canvas.removeEventListener('webglcontextlost', contextLost);
       renderer?.dispose();
     };
@@ -847,6 +859,7 @@ export function OnboardEditor() {
   }
 
   function loadVideo(nextFile?: File, sourceName = nextFile?.name ?? '') {
+    stopArrowScrub();
     clearTrimPreview();
     undoHistoryRef.current = [];
     redoHistoryRef.current = [];
@@ -1594,39 +1607,17 @@ export function OnboardEditor() {
 
   function seekArrowScrub(value: number, direction: -1 | 1) {
     const video = videoRef.current;
-    if (reductionMode) {
-      if (video) {
-        video.currentTime = clamp(value, 0, duration);
-        setCurrentTime(video.currentTime);
-      }
-      return;
-    }
-    const firstSegment = segments[0];
-    const lastSegment = segments[segments.length - 1];
-    if (!video || !firstSegment || !lastSegment) return;
-
-    const minimum = firstSegment.startTime;
-    const maximum = Math.max(minimum, lastSegment.endTime - frameDurationRef.current);
-    const requestedTime = clamp(value, minimum, maximum);
-    const containingSegment = segments.find((segment) => (
-      requestedTime >= segment.startTime && requestedTime < segment.endTime
-    ));
-    const previousSegment = [...segments].reverse().find((segment) => segment.endTime <= requestedTime);
-    const nextSegment = segments.find((segment) => segment.startTime > requestedTime);
-    const resolvedTime = containingSegment
-      ? requestedTime
-      : direction > 0
-        ? nextSegment?.startTime ?? maximum
-        : previousSegment
-          ? Math.max(previousSegment.startTime, previousSegment.endTime - frameDurationRef.current)
-          : minimum;
+    if (!video) return;
+    const currentSegments = segmentsRef.current;
+    const resolvedTime = getArrowScrubTime(value, direction, frameDurationRef.current, currentSegments, timelineViewRef.current.duration, reductionModeRef.current);
+    if (resolvedTime === null) return;
     video.currentTime = resolvedTime;
-    const activeIndex = segments.findIndex((segment) => (
+    const activeIndex = currentSegments.findIndex((segment) => (
       resolvedTime >= segment.startTime && resolvedTime < segment.endTime
     ));
-    if (activeIndex >= 0) {
-      video.playbackRate = segments[activeIndex].playbackRate;
-      setSelectedSegmentIndex(activeIndex);
+    if (!reductionModeRef.current && activeIndex >= 0) {
+      video.playbackRate = currentSegments[activeIndex].playbackRate;
+      setStandardSelectedIndex(activeIndex);
     }
     setCurrentTime(resolvedTime);
   }
@@ -1637,6 +1628,7 @@ export function OnboardEditor() {
     if (activeScrub.holdTimeoutId !== null) window.clearTimeout(activeScrub.holdTimeoutId);
     if (activeScrub.frameId !== null) window.cancelAnimationFrame(activeScrub.frameId);
     arrowScrubRef.current = null;
+    activeScrub.finish?.();
   }
 
   function startArrowScrub(direction: -1 | 1) {
@@ -1652,23 +1644,35 @@ export function OnboardEditor() {
       direction,
       frameId: null as number | null,
       holdTimeoutId: null as number | null,
+      finish: null as (() => void) | null,
     };
     arrowScrubRef.current = activeScrub;
     activeScrub.holdTimeoutId = window.setTimeout(() => {
       if (arrowScrubRef.current !== activeScrub) return;
       activeScrub.holdTimeoutId = null;
       let previousTimestamp: number | null = null;
+      let targetTime = video.currentTime;
+      activeScrub.finish = () => {
+        if (videoRef.current === video && shouldSeekScrubFrame(video.currentTime, targetTime, frameDurationRef.current, video.seeking, true)) {
+          seekArrowScrub(targetTime, direction);
+        }
+      };
       const advance = (timestamp: number) => {
         const currentVideo = videoRef.current;
-        if (arrowScrubRef.current !== activeScrub || !currentVideo) return;
+        if (arrowScrubRef.current !== activeScrub || currentVideo !== video) return;
         if (previousTimestamp !== null) {
-          const elapsed = Math.min((timestamp - previousTimestamp) / 1000, 0.1);
-          const movement = elapsed * currentVideo.playbackRate * 4 * direction;
-          const previousTime = currentVideo.currentTime;
-          seekArrowScrub(previousTime + movement, direction);
-          if (currentVideo.currentTime === previousTime) {
+          const elapsed = (timestamp - previousTimestamp) / 1000;
+          const currentSegments = segmentsRef.current;
+          const segment = currentSegments.find((item) => targetTime >= item.startTime && targetTime < item.endTime);
+          const rate = reductionModeRef.current ? 1 : segment?.playbackRate ?? 1;
+          const nextTime = getArrowScrubTime(targetTime + elapsed * rate * 4 * direction, direction, frameDurationRef.current, currentSegments, timelineViewRef.current.duration, reductionModeRef.current);
+          if (nextTime === null || nextTime === targetTime) {
             stopArrowScrub();
             return;
+          }
+          targetTime = nextTime;
+          if (shouldSeekScrubFrame(currentVideo.currentTime, targetTime, frameDurationRef.current, currentVideo.seeking)) {
+            seekArrowScrub(targetTime, direction);
           }
         }
         previousTimestamp = timestamp;
@@ -2336,8 +2340,8 @@ export function OnboardEditor() {
                 ))}
               </div>
               <div className="speed-slider-labels" aria-hidden="true">
-                <span>0.5×</span>
-                <span>2.0×</span>
+                <span>{PLAYBACK_RATE_MIN.toFixed(1)}×</span>
+                <span>{PLAYBACK_RATE_MAX.toFixed(1)}×</span>
               </div>
             </div>
           </section>

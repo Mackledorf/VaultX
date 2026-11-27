@@ -60,7 +60,7 @@ test('bundled encoder preserves trimmed and retimed audio and stitches silent cl
     );
     const recipe = normalizeEditRecipe({
       segments: [
-        { startTime: 0.5, endTime: 1.5, playbackRate: 2 },
+        { startTime: 0.5, endTime: 1.5, playbackRate: 1.7 },
         { startTime: 2, endTime: 3, playbackRate: 0.5 },
       ],
       rotation: 0,
@@ -72,9 +72,23 @@ test('bundled encoder preserves trimmed and retimed audio and stitches silent cl
       '-c:a', 'aac', 'edited.mp4',
     );
     const edited = decodeAudio('edited.mp4', 'edited.raw');
-    assert.ok(Math.abs(edited.length / 48000 - 2.5) < 0.05);
+    assert.ok(Math.abs(edited.length / 48000 - (1 / 1.7 + 2)) < 0.05);
     assert.ok(peak(edited, 0.1, 0.4) > 0.08);
     assert.ok(peak(edited, 1, 2) > 0.015 && peak(edited, 1, 2) < 0.06);
+
+    const slowRecipe = normalizeEditRecipe({
+      segments: [{ startTime: 0, endTime: 1, playbackRate: 0.2 }],
+      rotation: 0,
+      crop: { x: 0, y: 0, width: 1, height: 1 },
+    }, 4);
+    run(
+      '-i', 'source.mp4', '-filter_complex', buildMp4Filter(slowRecipe, true),
+      '-map', '[out]', '-map', '[aout]', '-c:v', 'libx264', '-preset', 'ultrafast',
+      '-c:a', 'aac', 'slow.mp4',
+    );
+    const slowAudio = decodeAudio('slow.mp4', 'slow.raw');
+    assert.ok(Math.abs(slowAudio.length / 48000 - 5) < 0.05);
+    assert.ok(peak(slowAudio, 3.5, 4.5) > 0.08);
 
     run('-i', 'source.mp4', '-map', '0:v:0', '-c:v', 'copy', '-an', 'silent.mp4');
     run(

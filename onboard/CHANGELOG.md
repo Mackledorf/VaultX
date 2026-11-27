@@ -4,6 +4,17 @@ This log records product and interface iterations so prior decisions can be unde
 
 ## 2026-11-26
 
+### Improved playback and fast scrubbing
+
+- Avoid redundant paused-frame rendering and repeated graphics-state lookups during the live preview.
+- Coalesce held-arrow seeks while decoding, keeping the 4× target moving and applying its final position on release.
+- Rationale: reduce playback overhead and avoid cancelling video decoding during fast scrubbing.
+
+### Updated playback speed range
+
+- Set the playback-rate slider and export validation to 0.2×–1.7×, retaining 0.1× steps and supporting slower audio exports.
+- Rationale: match the requested editing range while keeping video and audio retimed together.
+
 ### Updated timeline frame actions
 
 - Restore the cut and save actions above the playhead and add a save-frame button beside Cut in the timeline toolbar.

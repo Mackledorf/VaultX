@@ -2,6 +2,35 @@ import type { VideoEditRecipe } from '../types';
 
 type VideoSegment = VideoEditRecipe['segments'][number];
 
+export function shouldSeekScrubFrame(currentTime: number, targetTime: number, frameDuration: number, seeking: boolean, final = false) {
+  const distance = Math.abs(targetTime - currentTime);
+  return final ? distance > 0.000001 : !seeking && distance >= frameDuration;
+}
+
+export function getArrowScrubTime(
+  time: number,
+  direction: -1 | 1,
+  frameDuration: number,
+  segments: VideoSegment[],
+  duration: number,
+  reductionMode: boolean,
+) {
+  if (reductionMode) return Math.max(0, Math.min(duration, time));
+  const first = segments[0];
+  const last = segments[segments.length - 1];
+  if (!first || !last) return null;
+  const minimum = first.startTime;
+  const maximum = Math.max(minimum, last.endTime - frameDuration);
+  const requested = Math.max(minimum, Math.min(maximum, time));
+  if (segments.some((segment) => requested >= segment.startTime && requested < segment.endTime)) return requested;
+  if (direction > 0) return segments.find((segment) => segment.startTime > requested)?.startTime ?? maximum;
+  for (let index = segments.length - 1; index >= 0; index -= 1) {
+    const previous = segments[index];
+    if (previous.endTime <= requested) return Math.max(previous.startTime, previous.endTime - frameDuration);
+  }
+  return minimum;
+}
+
 export function sourceTimeToEditedTime(time: number, segments: VideoSegment[]) {
   let editedTime = 0;
   for (const segment of segments) {

@@ -1,12 +1,32 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { getPlaybackTransition, sourceTimeToEditedTime } from './playback';
+import { getArrowScrubTime, getPlaybackTransition, shouldSeekScrubFrame, sourceTimeToEditedTime } from './playback';
 
 const segments = [
   { startTime: 0, endTime: 2, playbackRate: 1 },
   { startTime: 2, endTime: 4, playbackRate: 1.5 },
   { startTime: 6, endTime: 8, playbackRate: 0.8 },
 ];
+
+test('coalesces pending and sub-frame scrub seeks but flushes the final target', () => {
+  const frame = 1 / 30;
+  assert.equal(shouldSeekScrubFrame(1, 1.1, frame, true), false);
+  assert.equal(shouldSeekScrubFrame(1, 1.01, frame, false), false);
+  assert.equal(shouldSeekScrubFrame(1, 1.1, frame, false), true);
+  assert.equal(shouldSeekScrubFrame(1, 1.01, frame, true, true), true);
+  assert.equal(shouldSeekScrubFrame(1, 1, frame, true, true), false);
+});
+
+test('held-arrow scrubbing skips gaps in either direction and stops at retained endpoints', () => {
+  const frame = 1 / 30;
+  assert.equal(getArrowScrubTime(4.5, 1, frame, segments, 10, false), 6);
+  assert.equal(getArrowScrubTime(4.5, -1, frame, segments, 10, false), 4 - frame);
+  assert.equal(getArrowScrubTime(-1, -1, frame, segments, 10, false), 0);
+  assert.equal(getArrowScrubTime(10, 1, frame, segments, 10, false), 8 - frame);
+  assert.equal(getArrowScrubTime(4.5, 1, frame, [], 10, true), 4.5);
+  assert.equal(getArrowScrubTime(11, 1, frame, [], 10, true), 10);
+  assert.equal(getArrowScrubTime(1, 1, frame, [], 10, false), null);
+});
 
 test('maps source positions to the encoded preview timeline across cuts and speeds', () => {
   assert.equal(sourceTimeToEditedTime(1, segments), 1);

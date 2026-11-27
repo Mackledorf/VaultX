@@ -1,7 +1,7 @@
 import type { VideoEditRecipe } from '../types';
 
-const PLAYBACK_RATE_MIN = 0.5;
-const PLAYBACK_RATE_MAX = 2;
+export const PLAYBACK_RATE_MIN = 0.2;
+export const PLAYBACK_RATE_MAX = 1.7;
 const ROTATIONS = [0, 90, 180, 270] as const;
 const ADJUSTMENT_NAMES = [
   'exposure',
@@ -56,7 +56,7 @@ export function normalizeEditRecipe(value: unknown, sourceDuration: number): Vid
       || playbackRate > PLAYBACK_RATE_MAX
       || Math.abs(playbackRate * 10 - Math.round(playbackRate * 10)) > 1e-8
     ) {
-      throw new Error('Playback speed must be between 0.5x and 2x in 0.1x increments.');
+      throw new Error('Playback speed must be between 0.2x and 1.7x in 0.1x increments.');
     }
     const crop = segment.crop === undefined ? undefined : normalizeCrop(segment.crop);
     segments.push({ startTime, endTime, playbackRate, ...(crop ? { crop } : {}) });
@@ -183,6 +183,20 @@ export function buildMp4InputArgs(recipe: VideoEditRecipe, inputPath: string, se
   ];
 }
 
+function audioTempoFilters(playbackRate: number) {
+  if (!Number.isFinite(playbackRate) || playbackRate <= 0) {
+    throw new Error('Playback speed must be positive and finite.');
+  }
+  const filters: string[] = [];
+  let tempo = playbackRate;
+  while (tempo < 0.5) {
+    filters.push('atempo=0.5');
+    tempo *= 2;
+  }
+  filters.push(`atempo=${Number(tempo.toFixed(2))}`);
+  return filters.join(',');
+}
+
 export function buildMp4Filter(recipe: VideoEditRecipe, hasAudio = false, separateInputs = false, seek = true, sourceSize?: { width: number; height: number }) {
   const filters = buildVideoSegmentFilters(recipe, separateInputs, sourceSize);
   filters.push('[joined]scale=trunc(iw/2)*2:trunc(ih/2)*2,setsar=1[out]');
@@ -195,7 +209,7 @@ export function buildMp4Filter(recipe: VideoEditRecipe, hasAudio = false, separa
       const beforeResample = seekTime ? `asetpts=PTS-${seekTime}/TB,` : '';
       const afterResample = seekTime ? `asetpts=PTS+${seekTime}/TB,` : '';
       filters.push(
-        `[${audioInput}:a:0]${beforeResample}aresample=48000:async=1:first_pts=0,${afterResample}atrim=start=${segment.startTime}:end=${segment.endTime},asetpts=PTS-STARTPTS,atempo=${segment.playbackRate},apad,atrim=duration=${duration}[audio${index}]`,
+        `[${audioInput}:a:0]${beforeResample}aresample=48000:async=1:first_pts=0,${afterResample}atrim=start=${segment.startTime}:end=${segment.endTime},asetpts=PTS-STARTPTS,${audioTempoFilters(segment.playbackRate)},apad,atrim=duration=${duration}[audio${index}]`,
       );
     });
     const inputs = recipe.segments.map((_segment, index) => `[audio${index}]`).join('');

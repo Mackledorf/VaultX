@@ -52,26 +52,37 @@ test('trims and retimes audio for the same kept sections as the video', () => {
   assert.doesNotMatch(buildMp4Filter(recipe, false), /\[0:a:0\]/);
 });
 
+test('chains audio tempo filters for playback rates below 0.5x', () => {
+  for (const [rate, filters] of [
+    [0.2, 'atempo=0.5,atempo=0.5,atempo=0.8'],
+    [0.3, 'atempo=0.5,atempo=0.6'],
+    [0.4, 'atempo=0.5,atempo=0.8'],
+  ] as const) {
+    const recipe = normalizeEditRecipe({ ...baseRecipe, segments: [{ startTime: 0, endTime: 1, playbackRate: rate }] }, 10);
+    assert.ok(buildMp4Filter(recipe, true).includes(`asetpts=PTS-STARTPTS,${filters},apad`));
+  }
+});
+
 test('normalizes valid multi-section editing settings and retains the selected adjustments', () => {
   const recipe = normalizeEditRecipe({
     ...baseRecipe,
-    segments: [{ startTime: 0, endTime: 2, playbackRate: 2 }, { startTime: 4, endTime: 7, playbackRate: 1 }],
+    segments: [{ startTime: 0, endTime: 2, playbackRate: 1.7 }, { startTime: 4, endTime: 7, playbackRate: 1 }],
     rotation: 90,
     adjustments: { ...baseRecipe.adjustments, contrast: 25 },
   }, 8);
 
   assert.equal(recipe.segments.length, 2);
-  assert.equal(recipe.segments[0].playbackRate, 2);
+  assert.equal(recipe.segments[0].playbackRate, 1.7);
   assert.equal(recipe.rotation, 90);
   assert.equal(recipe.adjustments.contrast, 25);
 });
 
-test('rejects invalid sections, unsafe crop bounds, and playback rates outside 0.5x to 2x in tenths', () => {
+test('rejects invalid sections, unsafe crop bounds, and playback rates outside 0.2x to 1.7x in tenths', () => {
   assert.throws(() => normalizeEditRecipe({ ...baseRecipe, segments: [] }, 10), /at least one video section/);
   assert.throws(() => normalizeEditRecipe({ ...baseRecipe, crop: { ...baseRecipe.crop, x: 0.9 } }, 10), /Crop settings/);
-  assert.throws(() => normalizeEditRecipe({ ...baseRecipe, segments: [{ ...baseRecipe.segments[0], playbackRate: 3 }] }, 10), /Playback speed/);
+  assert.throws(() => normalizeEditRecipe({ ...baseRecipe, segments: [{ ...baseRecipe.segments[0], playbackRate: 1.8 }] }, 10), /Playback speed/);
   assert.throws(() => normalizeEditRecipe({ ...baseRecipe, segments: [{ ...baseRecipe.segments[0], playbackRate: 1.25 }] }, 10), /0\.1x increments/);
-  assert.throws(() => normalizeEditRecipe({ ...baseRecipe, segments: [{ ...baseRecipe.segments[0], playbackRate: 0.4 }] }, 10), /0\.1x increments/);
+  assert.throws(() => normalizeEditRecipe({ ...baseRecipe, segments: [{ ...baseRecipe.segments[0], playbackRate: 0.1 }] }, 10), /Playback speed/);
   assert.equal(normalizeEditRecipe({
     ...baseRecipe,
     segments: [{ ...baseRecipe.segments[0], playbackRate: 0.7 }],
