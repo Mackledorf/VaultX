@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { resolveXPlaylist, fetchHlsResource } from './hls.js';
+import { resolveSelectedPlaylist, resolveXPlaylist, fetchHlsResource } from './hls.js';
 
 const base = 'https://video.twimg.com/';
 
@@ -22,6 +22,22 @@ test('selects the highest-bandwidth rendition and its separate audio, resolving 
       { name: 'video', resources: [`${base}video/init.mp4`, `${base}video/1.m4s`, `${base}video/2.m4s`] },
       { name: 'audio', resources: [`${base}audio/init.mp4`, `${base}audio/1.m4s`] },
     ]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('limits a selected playlist and its segments to the selected origin', async () => {
+  const originalFetch = globalThis.fetch;
+  const signal = new AbortController().signal;
+  try {
+    globalThis.fetch = async () => new Response('#EXTM3U\n#EXTINF:1,\nsegment.ts\n#EXT-X-ENDLIST');
+    assert.deepEqual(await resolveSelectedPlaylist('https://cdn.example/stream/list.m3u8', signal), [
+      { name: 'video', resources: ['https://cdn.example/stream/segment.ts'] },
+    ]);
+    globalThis.fetch = async () => new Response('#EXTM3U\n#EXTINF:1,\nhttps://other.example/segment.ts\n#EXT-X-ENDLIST');
+    await assert.rejects(resolveSelectedPlaylist('https://cdn.example/list.m3u8', signal), /HLS_URL/);
+    await assert.rejects(fetchHlsResource('https://other.example/segment.ts', signal, 'https://cdn.example'), /HLS_URL/);
   } finally {
     globalThis.fetch = originalFetch;
   }

@@ -10,7 +10,7 @@ export function candidateFromResponse(details) {
   const path = url.pathname.toLowerCase();
   const contentType = details.responseHeaders?.find((header) => header.name.toLowerCase() === 'content-type')?.value
     ?.split(';', 1)[0].trim().toLowerCase();
-  if (url.protocol === 'https:' && url.hostname === 'video.twimg.com' && !url.port && details.statusCode === 200
+  if (details.statusCode === 200
       && (path.endsWith('.m3u8') || /^(application|audio)\/(?:x-mpegurl|vnd\.apple\.mpegurl)$/.test(contentType || ''))) {
     url.hash = '';
     const name = url.pathname.split('/').filter(Boolean).slice(-3).join('/') || 'Observed stream';

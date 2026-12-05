@@ -181,7 +181,8 @@ async function scanActivePage() {
     const candidates = new Map();
     for (const candidate of [...(observed?.candidates ?? []), ...executions.flatMap((execution) => execution.result ?? [])]) {
       const previous = candidates.get(candidate.url);
-      if (!previous || candidate.height > previous.height) candidates.set(candidate.url, candidate);
+      if (!previous || (candidate.kind === 'hls' && previous.kind !== 'hls')
+          || (previous.kind !== 'hls' && candidate.height > previous.height)) candidates.set(candidate.url, candidate);
     }
     renderCandidates([...candidates.values()].sort((a, b) => (
       Number(b.kind === 'shared-post') - Number(a.kind === 'shared-post')

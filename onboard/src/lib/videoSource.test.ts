@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { getVideoContainerExtension, isGifFile, isMp4File, isSupportedStitchFile, isSupportedVideoFile } from './videoSource';
+import { getVideoContainerExtension, isGifFile, isMp4File, isPartialMp4File, isPlaylistFile, isSupportedStitchFile, isSupportedVideoFile } from './videoSource';
 
 test('accepts iPhone QuickTime videos and MP4 videos by extension or video MIME type', () => {
   assert.equal(isSupportedVideoFile({ name: 'clip.MOV', type: 'video/quicktime' }), true);
@@ -49,4 +49,23 @@ test('identifies MP4 sources for opt-in local remuxing', () => {
   assert.equal(isMp4File({ name: 'clip.gif', type: 'image/gif' }), false);
   assert.equal(isMp4File({ name: 'photo.mp4', type: 'image/jpeg' }), false);
   assert.equal(isMp4File({ name: 'file.txt', type: '' }), false);
+});
+
+test('accepts incomplete MP4 downloads for remuxing, but not stitching', () => {
+  const file = { name: 'clip.MP4.OPDOWNLOAD', type: 'application/octet-stream' };
+  assert.equal(isPartialMp4File(file), true);
+  assert.equal(isMp4File(file), true);
+  assert.equal(isSupportedVideoFile(file), true);
+  assert.equal(isSupportedStitchFile(file), false);
+  assert.equal(isMp4File({ name: 'photo.mp4.opdownload', type: 'image/jpeg' }), false);
+  assert.equal(isMp4File({ name: 'clip.mov.opdownload', type: '' }), false);
+});
+
+test('recognizes M3U8 playlists without treating them as MP4 or stitch clips', () => {
+  for (const file of [{ name: 'clip.M3U8', type: '' }, { name: 'playlist', type: 'application/vnd.apple.mpegurl' }]) {
+    assert.equal(isPlaylistFile(file), true);
+    assert.equal(isSupportedVideoFile(file), true);
+    assert.equal(isMp4File(file), false);
+    assert.equal(isSupportedStitchFile(file), false);
+  }
 });

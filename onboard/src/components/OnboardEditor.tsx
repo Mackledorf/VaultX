@@ -13,7 +13,8 @@ import { fetchExtensionMp4, fetchSharedPost, isSharedPostUrl, type ImportedRemux
 import { convertGifToMp4, remuxDirectMp4, remuxStreamToMp4 } from '../lib/sourcePreparation';
 import { stitchVideos } from '../lib/stitch';
 import { addTimelineClip, zoomTimeline } from '../lib/timeline';
-import { isGifFile, isMp4File, isSupportedVideoFile } from '../lib/videoSource';
+import { isGifFile, isMp4File, isPartialMp4File, isPlaylistFile, isSupportedVideoFile } from '../lib/videoSource';
+import { prepareLocalPlaylist } from '../lib/localPlaylist';
 import type { VideoEditRecipe } from '../types';
 
 const DEFAULT_FRAME_DURATION = 1 / 30;
@@ -612,9 +613,33 @@ export function OnboardEditor() {
 
   function importLocalSources(files: File[]) {
     if (!files.length) return;
-    if (remuxLocalImport) {
+    if (files.some(isPlaylistFile)) {
+      const controller = new AbortController();
+      remoteImportController.current = controller;
+      setError('');
+      setRemoteSourceProgress({ fileName: 'playlist', loaded: 0, total: null });
+      void prepareLocalPlaylist(files, (loaded) => {
+        if (remoteImportController.current === controller) setRemoteSourceProgress({ fileName: 'playlist', loaded, total: null });
+      }, controller.signal).then(async (source) => {
+        if (remoteImportController.current === controller) setRemoteSourceProgress({ fileName: 'stream', loaded: 0, total: null, phase: 'remuxing' });
+        return remuxStreamToMp4(source, controller.signal);
+      }).then((preparedFile) => {
+        if (remoteImportController.current === controller) loadVideo(preparedFile);
+      }).catch((preparationError: unknown) => {
+        if (remoteImportController.current === controller && !controller.signal.aborted) {
+          setError(preparationError instanceof Error ? preparationError.message : 'Could not prepare this playlist.');
+        }
+      }).finally(() => {
+        if (remoteImportController.current === controller) {
+          remoteImportController.current = null;
+          setRemoteSourceProgress(null);
+        }
+      });
+      return;
+    }
+    if (remuxLocalImport || (files.length === 1 && isPartialMp4File(files[0]))) {
       if (files.length !== 1 || !isMp4File(files[0])) {
-        setError('Remux on import requires one MP4 video. Uncheck it to import other media.');
+        setError('Remux on import requires one MP4 or .mp4.opdownload video. Uncheck it to import other media.');
         return;
       }
       const source = files[0];
@@ -663,7 +688,7 @@ export function OnboardEditor() {
     }
     const nextFile = files[0];
     if (!isSupportedVideoFile(nextFile)) {
-      setError('Choose an MP4, MOV, WEBM, GIF, or still image.');
+      setError('Choose an MP4, MOV, WEBM, M3U8, GIF, or still image.');
       return;
     }
     if (!isGifFile(nextFile)) {
@@ -2252,7 +2277,7 @@ export function OnboardEditor() {
       </dialog>
 
       <section className="editor-main" aria-label="Video editor" data-mobile-panel={mobilePanel}>
-        <input ref={fileInput} className="visually-hidden" type="file" accept="video/mp4,.mp4,video/quicktime,.mov,video/webm,.webm,image/*" multiple onChange={chooseVideo} />
+        <input ref={fileInput} className="visually-hidden" type="file" accept="video/mp4,.mp4,.opdownload,video/quicktime,.mov,video/webm,.webm,.m3u8,.ts,.m4s,.m4a,.aac,.mp3,.bin,image/*" multiple onChange={chooseVideo} />
         <input ref={stitchInput} className="visually-hidden" type="file" accept="video/mp4,.mp4,video/quicktime,.mov" multiple onChange={chooseVideosToStitch} />
         <aside id="mobile-panel-tools" className="tool-panel transform-panel" aria-label="Video editing controls">
           <section className="tool-section rotation-section">

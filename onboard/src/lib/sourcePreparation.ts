@@ -31,8 +31,8 @@ export async function remuxDirectMp4(file: File, signal: AbortSignal) {
     }
     const bytes = new Uint8Array(output.byteLength);
     bytes.set(output);
-    const baseName = file.name.replace(/\.mp4$/i, '') || 'video';
-    const warnings = logs.filter((line) => /warn|corrupt|invalid|error|truncat|discard|non.monoton/i.test(line))
+    const baseName = file.name.replace(/\.mp4(?:\.opdownload)?$/i, '') || 'video';
+    const warnings = logs.filter((line) => /warn|corrupt|invalid|error|truncat|partial|discard|non.monoton/i.test(line))
       .slice(-2).map((line) => line.replace(/\s+/g, ' ').trim().slice(0, 240));
     return { file: new File([bytes], `${baseName}_remuxed.mp4`, { type: 'video/mp4' }), warnings };
   } catch (error) {

@@ -2,6 +2,14 @@
 
 This log records product and interface iterations so prior decisions can be understood and individual changes can be reviewed or restored without undoing unrelated work. For older milestones, exact dates were not recorded.
 
+## 2026-12-05
+
+### Expanded local and extension imports
+
+- Accept `.mp4.opdownload` files and automatically attempt local stream-copy remuxing, retaining FFmpeg warnings and reporting unrecoverable files.
+- Discover M3U8 playlists on selected extension sources and assemble supported same-origin streams. Accept local M3U8 playlists with selected local resources or CORS-accessible web resources.
+- Rationale: let users prepare available incomplete MP4 bytes and supported HLS sources for editing without uploading media.
+
 ## 2026-11-26
 
 ### Improved playback and fast scrubbing

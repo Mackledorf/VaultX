@@ -53,9 +53,10 @@ export function scanVideoSources() {
     if ((url.protocol !== 'http:' && url.protocol !== 'https:') || url.username || url.password) return;
     const mime = mimeType.split(';', 1)[0].trim().toLowerCase();
     const path = url.pathname.toLowerCase();
-    if (url.hostname === 'video.twimg.com' && /\/(?:vid|aud)\/[^/]+\/\d+\/\d+\//.test(path)) return;
-    if (/\.(m3u8|mpd|m4s|ts|webm|mov)$/.test(path)) return;
-    if (!path.endsWith('.mp4') && mime !== 'video/mp4' && !(isVideoSource && !mime)) return;
+    const hls = path.endsWith('.m3u8') || /^(application|audio)\/(?:x-mpegurl|vnd\.apple\.mpegurl)$/.test(mime);
+    if (!hls && url.hostname === 'video.twimg.com' && /\/(?:vid|aud)\/[^/]+\/\d+\/\d+\//.test(path)) return;
+    if (!hls && /\.(mpd|m4s|ts|webm|mov)$/.test(path)) return;
+    if (!hls && !path.endsWith('.mp4') && mime !== 'video/mp4' && !(isVideoSource && !mime)) return;
     url.hash = '';
 
     let name = title.trim();
@@ -70,6 +71,7 @@ export function scanVideoSources() {
 
     const activeVideo = video && video.currentSrc === url.href;
     const candidate = {
+      ...(hls ? { kind: 'hls' } : {}),
       url: url.href,
       name,
       host: url.host,

@@ -16,7 +16,7 @@ function installGlobals(values) {
   };
 }
 
-test('finds and deduplicates direct MP4 candidates while excluding streams', () => {
+test('finds and deduplicates MP4 and playlist candidates', () => {
   const sourceUrl = 'https://cdn.example/clip.mp4?token=abc';
   const source = {
     src: sourceUrl,
@@ -60,11 +60,12 @@ test('finds and deduplicates direct MP4 candidates while excluding streams', () 
 
   try {
     const candidates = scanVideoSources();
-    assert.equal(candidates.length, 1);
-    assert.equal(candidates[0].url, sourceUrl);
-    assert.equal(candidates[0].height, 1080);
-    assert.equal(candidates[0].width, 1920);
-    assert.equal(candidates[0].duration, 12.5);
+    assert.equal(candidates.length, 2);
+    const mp4 = candidates.find((candidate) => candidate.url === sourceUrl);
+    assert.equal(mp4.height, 1080);
+    assert.equal(mp4.width, 1920);
+    assert.equal(mp4.duration, 12.5);
+    assert.equal(candidates.find((candidate) => candidate.url.endsWith('.m3u8')).kind, 'hls');
   } finally {
     restore();
   }
@@ -152,7 +153,7 @@ test('includes MP4 sources identified by MIME type without an mp4 path suffix', 
   }
 });
 
-test('finds extensionless video sources in open shadow roots but excludes manifests and blob URLs', () => {
+test('finds extensionless video sources and playlists in open shadow roots but excludes blob URLs', () => {
   const video = {
     currentSrc: 'https://cdn.example/play?id=42',
     src: 'blob:https://page.example/123',
@@ -176,7 +177,7 @@ test('finds extensionless video sources in open shadow roots but excludes manife
     performance: { getEntriesByType: () => [] },
   });
   try {
-    assert.deepEqual(scanVideoSources().map((candidate) => candidate.url), ['https://cdn.example/play?id=42']);
+    assert.deepEqual(scanVideoSources().map((candidate) => candidate.url).sort(), ['https://cdn.example/play?id=42', 'https://cdn.example/playlist.m3u8']);
   } finally {
     restore();
   }

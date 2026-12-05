@@ -106,6 +106,12 @@ test('bundled FFmpeg remuxes direct MP4 video and all audio tracks and rejects m
         assert.deepEqual(core.FS.readFile('output.raw'), core.FS.readFile('source.raw'), `${map} changed during remuxing`);
       }
     }
+    run('-f', 'lavfi', '-i', 'testsrc2=size=128x72:rate=10:duration=2',
+      '-c:v', 'libx264', '-movflags', '+faststart', 'input.mp4');
+    const complete = core.FS.readFile('input.mp4');
+    core.FS.writeFile('input.mp4', complete.slice(0, Math.floor(complete.length * 0.8)));
+    run(...buildDirectMp4RemuxArgs());
+    assert.ok(core.FS.readFile('output.mp4').byteLength > 12, 'Truncated input should yield available video when its metadata is intact');
     core.FS.writeFile('input.mp4', new TextEncoder().encode('not a video'));
     logs.length = 0;
     core.exec('-y', ...buildDirectMp4RemuxArgs());

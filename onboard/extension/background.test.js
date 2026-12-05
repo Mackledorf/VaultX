@@ -179,11 +179,11 @@ test('imports a discovered shared post through the existing resolver', async () 
   }
 });
 
-test('imports a selected HLS master with ordered video and audio resources', async () => {
+test('imports a selected non-X HLS master with ordered video and audio resources', async () => {
   const originalFetch = globalThis.fetch;
   const token = '44444444-4444-4444-8444-444444444444';
   allowed = true;
-  session[`import:${token}`] = { kind: 'hls', url: 'https://video.twimg.com/master.m3u8' };
+  session[`import:${token}`] = { kind: 'hls', url: 'https://cdn.example/master.m3u8' };
   const requests = [];
   const responses = {
     '/master.m3u8': '#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",URI="audio.m3u8"\n#EXT-X-STREAM-INF:BANDWIDTH=100,AUDIO="a"\nvideo.m3u8',
@@ -193,6 +193,7 @@ test('imports a selected HLS master with ordered video and audio resources', asy
   };
   globalThis.fetch = async (url, options) => {
     requests.push(new URL(url).pathname);
+    assert.equal(new URL(url).origin, 'https://cdn.example');
     assert.equal(options.credentials, 'omit');
     assert.equal(options.redirect, 'error');
     return new Response(responses[new URL(url).pathname] ?? '', { status: responses[new URL(url).pathname] ? 200 : 404 });

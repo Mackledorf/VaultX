@@ -1,7 +1,7 @@
 import { fetchSharedVideo, parseSharedUrl, resolveSharedVideo, SITE_PERMISSIONS } from './resolver.js';
 import { installNetworkScanner } from './network.js';
 import { connectRangeSource } from './rangeSession.js';
-import { fetchHlsResource, resolveXPlaylist } from './hls.js';
+import { fetchHlsResource, resolveSelectedPlaylist, resolveXPlaylist } from './hls.js';
 
 installNetworkScanner();
 const claimedTokens = new Set();
@@ -47,9 +47,6 @@ async function claimSelectedUrl(token) {
     }
     if (!await chrome.permissions.contains({ origins: ['<all_urls>'] })) {
       throw new Error('[IMPORT_PERMISSION] Allow site access in the extension and scan again.');
-    }
-    if (kind === 'hls' && (url.protocol !== 'https:' || url.hostname !== 'video.twimg.com' || url.port)) {
-      throw new Error('[HLS_URL] This stream is not on the permitted media host.');
     }
     return { url, kind, action: typeof selected === 'string' ? null : selected.kind === 'mp4' ? selected.action : null };
   } finally {
@@ -100,7 +97,7 @@ chrome.runtime.onConnect.addListener((port) => {
       const selected = await claimSelectedUrl(token);
       const url = selected.url;
       if (selected.kind === 'hls') {
-        await transferHls(url.href, 'onboard-video.mp4');
+        await transferHls(url.href, 'onboard-video.mp4', true);
         return;
       }
       let response;
@@ -192,14 +189,15 @@ chrome.runtime.onConnect.addListener((port) => {
     return loaded;
   }
 
-  async function transferHls(url, name) {
-    const tracks = await resolveXPlaylist(url, controller.signal);
+  async function transferHls(url, name, selected = false) {
+    const tracks = await (selected ? resolveSelectedPlaylist(url, controller.signal) : resolveXPlaylist(url, controller.signal));
+    const origin = selected ? new URL(url).origin : undefined;
     if (controller.signal.aborted) return;
     port.postMessage({ type: 'start', format: 'hls', total: null, name });
     for (const track of tracks) {
       port.postMessage({ type: 'track-start', track: track.name });
       for (const resource of track.resources) {
-        const response = await fetchHlsResource(resource, controller.signal);
+        const response = await fetchHlsResource(resource, controller.signal, origin);
         const loaded = await transferBody(response);
         if (controller.signal.aborted) return;
         if (!loaded) throw new Error('[HLS_EMPTY] A stream resource was empty.');
